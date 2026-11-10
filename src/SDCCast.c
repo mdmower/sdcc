@@ -2939,6 +2939,12 @@ isConformingBody (ast * pbody, symbol * sym, ast * body)
       break;
 
     default:
+      /* Unlisted operators (such as CAST and IFX) still use the value
+         of a direct operand. */
+      if (IS_AST_SYM_VALUE (pbody->left) && isSymbolEqual (AST_SYMBOL (pbody->left), sym))
+        return false;
+      if (IS_AST_SYM_VALUE (pbody->right) && isSymbolEqual (AST_SYMBOL (pbody->right), sym))
+        return false;
       break;
     }
 
