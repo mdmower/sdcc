@@ -1844,7 +1844,10 @@ createIvalCharPtr (ast * sym, sym_link * type, ast * iexpr, ast * rootVal)
       return decorateType (resolveSymbols (rast), RESULT_TYPE_NONE, true);
     }
 
-  if ((IS_LITERAL (iexpr->etype) || (IS_SPEC (iexpr->etype) && SPEC_SCLS (iexpr->etype) == S_CODE)) && IS_ARRAY (iexpr->ftype))
+  /* Require isstrlit: other S_CODE arrays have no literal character */
+  /* data to copy and cannot be passed to freeStringSymbol().        */
+  if (IS_AST_SYM_VALUE (iexpr) && AST_SYMBOL (iexpr)->isstrlit &&
+      (IS_LITERAL (iexpr->etype) || (IS_SPEC (iexpr->etype) && SPEC_SCLS (iexpr->etype) == S_CODE)) && IS_ARRAY (iexpr->ftype))
     {
       /* for each character generate an assignment */
       /* to the array element */
