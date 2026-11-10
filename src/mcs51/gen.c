@@ -5510,6 +5510,14 @@ genRet (iCode *ic)
   size = AOP_SIZE (IC_LEFT (ic));
   const bool bigreturn = IS_STRUCT (operandType (IC_LEFT (ic)));
 
+  /* The operand of a struct return is an object, which is a variable or the object that the
+     front end makes for the value of another expression. For an operand that is an address,
+     the code below would return the address in the registers and would not write the
+     caller's object (bug #4157), so such a return gets an error. */
+  if (!bigreturn && IS_STRUCT (currFunc->type->next))
+    werrorfl (ic->filename, ic->lineno, E_NOT_ALLOWED,
+              "returning this struct or union expression directly (assign it to a variable and return that) is");
+
   if (bigreturn)
     {
       // This needs to match the logic in genFunction - could be factored out, but there is a major rewrite of mcs51 codegen planned anyaway,
