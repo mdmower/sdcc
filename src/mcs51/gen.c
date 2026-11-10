@@ -5509,6 +5509,14 @@ genRet (iCode *ic)
   size = AOP_SIZE (IC_LEFT (ic));
   const bool bigreturn = IS_STRUCT (operandType (IC_LEFT (ic)));
 
+  /* Struct and union returns expect a struct or union object to copy into
+     the caller's result object. Reject a non-struct operand (for example,
+     an address) rather than falling through to the scalar return path and
+     leaving the caller's object unwritten. */
+  if (!bigreturn && IS_STRUCT (currFunc->type->next))
+    werrorfl (ic->filename, ic->lineno, E_NOT_ALLOWED,
+              "returning this struct or union expression directly (assign it to a variable and return that) is");
+
   if (bigreturn)
     {
       // This needs to match the logic in genFunction - could be factored out, but there is a major rewrite of mcs51 codegen planned anyaway,
