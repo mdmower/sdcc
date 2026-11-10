@@ -473,7 +473,7 @@ getFreePtr (iCode * ic, asmop * aop, bool result)
   if (!r0iu)
     {
       /* push it if not already pushed */
-      if ((ic->op == IPUSH) || (ic->op == PCALL))
+      if ((ic->op == IPUSH) || (ic->op == IPUSH_VALUE_AT_ADDRESS) || (ic->op == PCALL))
         {
           MOVB (REG_WITH_INDEX (R0_IDX)->dname);
           R0INB++;
@@ -495,7 +495,7 @@ getFreePtr (iCode * ic, asmop * aop, bool result)
   if (!r1iu)
     {
       /* push it if not already pushed */
-      if ((ic->op == IPUSH) || (ic->op == PCALL))
+      if ((ic->op == IPUSH) || (ic->op == IPUSH_VALUE_AT_ADDRESS) || (ic->op == PCALL))
         {
           MOVB (REG_WITH_INDEX (R1_IDX)->dname);
           R1INB++;
@@ -3480,10 +3480,32 @@ genPointerPush (iCode *ic)
   reg_info *preg = 0;
   if (p_type == POINTER || p_type == IPOINTER || p_type == PPOINTER)
     {
-      aop = newAsmop (0);
-      wassert (preg = getFreePtr (ic, aop, false));
-      const char * l = opGet (left, 0, false, true);
-      emitcode ("mov", "%s,%s", *l == '@' ? preg->dname : preg->name, l);
+      if (IS_AOP_PREG (left))
+        {
+          /* Reuse the register addressing left instead of calling getFreePtr()
+             again. If getFreePtr() saved that register in B, a second call
+             could overwrite B with the other pointer register. */
+          preg = AOP (left)->aopu.aop_ptr;
+          MOVA (opGet (left, 0, false, true));
+          emitcode ("mov", "%s,a", preg->name);
+        }
+      else
+        {
+          aop = newAsmop (0);
+          wassert (preg = getFreePtr (ic, aop, false));
+          const char * l = opGet (left, 0, false, true);
+          emitcode ("mov", "%s,%s", *l == '@' ? preg->dname : preg->name, l);
+        }
+    }
+  else if (p_type == GPOINTER && IS_AOP_PREG (left))
+    {
+      /* If getFreePtr() saved the register addressing left in B, freeing
+         left must restore that register before B receives the generic
+         pointer's type byte. */
+      loadDptrFromOperand (left, false);
+      MOVA (opGet (left, AOP_SIZE (left) - 1, false, false));
+      freeAsmop (left, 0, ic, true);
+      emitcode ("mov", "b,a");
     }
   else
     {
