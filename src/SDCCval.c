@@ -1050,12 +1050,17 @@ nextInitSlot (sym_link * type, int slot)
 /*   union through one alternative and walks past the members       */
 /*   promoted out of the others, the way printIvalStruct() does, so */
 /*   that they consume no initializer of their own.                 */
+/*   If PARTS is non-NULL, multi-step initializers targeting part   */
+/*   of an expression-initialized slot (e.g. {.t = x, .t.l = 1})    */
+/*   are collected in *PARTS with their designations intact rather  */
+/*   than placed in the returned list.                              */
 /*------------------------------------------------------------------*/
-static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipaliases)
+static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipaliases, initList ** parts)
 {
-  initList *iloop, *nlist, **nlistArray;
+  initList *iloop, *nlist, **nlistArray, **partArray = NULL;
   symbol *sflds;
   int size=0, idx;
+  int last = 0;                 /* slot index of the previous initializer */
 
   if (!IS_AGGREGATE (type) || (ilist && ilist->designatorsChecked == INITIALISER_RESOLVED))
     return ilist;
@@ -1103,6 +1108,8 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
         }
     }
   nlistArray = Safe_calloc ( size, sizeof(initList *) );
+  if (parts)
+    partArray = Safe_calloc ( size, sizeof(initList *) );
 
   /* pull together all the initializers into an ordered list */
   iloop = ilist ? ilist->init.deep : NULL;
@@ -1137,6 +1144,25 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
             {
               if (idx >= size)
                 continue;
+              last = idx;
+              if (partArray && nlistArray[idx] && nlistArray[idx]->type == INIT_NODE)
+                {
+                  /* Keep the whole-object expression and record this
+                     subobject override to apply afterward (C11 6.7.9p19). */
+                  initList **eol, *part;
+
+                  if (iloop->type == INIT_NODE)
+                    part = newiList(INIT_NODE, iloop->init.node);
+                  else
+                    part = newiList(INIT_DEEP, iloop->init.deep);
+                  part->filename = iloop->filename;
+                  part->lineno = iloop->lineno;
+                  part->designation = iloop->designation;
+                  for (eol = &partArray[idx]; *eol; )
+                    eol = &((*eol)->next);
+                  *eol = part;
+                  continue;
+                }
               if (nlistArray[idx] == NULL)
                 nlistArray[idx] = newiList(INIT_DEEP, NULL);
               moveNestedInit(nlistArray[idx], iloop);
@@ -1148,11 +1174,28 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
       if (iloop->type != INIT_HOLE)
         {
           if (idx >= size)
-            continue;
+            {
+              /* Warn here because createIvalStruct() will not see dropped entries. */
+              if (partArray && size && IS_STRUCT (type))
+                werrorfl (iloop->filename, iloop->lineno, W_EXCESS_INITIALIZERS, "struct",
+                          findStructFieldAt (type, last)->name);
+              continue;
+            }
+          last = idx;
           if (nlistArray[idx] != NULL)
             werrorfl (iloop->filename, iloop->lineno, W_DUPLICATE_INIT, idx);
           nlistArray[idx] = iloop;
+          if (partArray)
+            partArray[idx] = NULL;
         }
+    }
+
+  /* Append each slot's subobject overrides to *parts; slots are disjoint. */
+  for (idx = 0; partArray && idx < size; idx++)
+    {
+      while (*parts)
+        parts = &((*parts)->next);
+      *parts = partArray[idx];
     }
 
   /* create new list from nlistArray/size */
@@ -1208,7 +1251,7 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
 /*------------------------------------------------------------------*/
 initList *reorderIlist (sym_link * type, initList * ilist)
 {
-  return reorderIlistFull (type, ilist, false);
+  return reorderIlistFull (type, ilist, false, NULL);
 }
 
 /*------------------------------------------------------------------*/
@@ -1220,7 +1263,18 @@ initList *reorderIlist (sym_link * type, initList * ilist)
 /*------------------------------------------------------------------*/
 initList *reorderIlistIval (sym_link * type, initList * ilist)
 {
-  return reorderIlistFull (type, ilist, true);
+  return reorderIlistFull (type, ilist, true, NULL);
+}
+
+/*------------------------------------------------------------------*/
+/* reorderIlistCode - like reorderIlistIval(), for createIval().    */
+/*   Because initialization runs as code, subobject overrides on    */
+/*   expression-initialized slots are collected in *PARTS to be     */
+/*   emitted after the reordered list.                              */
+/*------------------------------------------------------------------*/
+initList *reorderIlistCode (sym_link * type, initList * ilist, initList ** parts)
+{
+  return reorderIlistFull (type, ilist, true, parts);
 }
 
 /*------------------------------------------------------------------*/

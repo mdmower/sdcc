@@ -1323,6 +1323,87 @@ findStructField (symbol *fields, symbol *target)
   return NULL; /* not found */
 }
 
+/*-----------------------------------------------------------------*/
+/* createIvalPart - initialize only the subobject of SYM named by  */
+/*   DESIG, leaving the rest of the already-initialized object     */
+/*   intact (C11 6.7.9p19).                                        */
+/*-----------------------------------------------------------------*/
+static ast *
+createIvalPart (ast *sym, sym_link *type, designation *desig, initList *ilist, ast *wid, ast *rootValue)
+{
+  for (; desig; desig = desig->next)
+    {
+      symbol *sflds;
+
+      if (desig->type == DESIGNATOR_STRUCT && IS_STRUCT (type) &&
+          (sflds = findStructField (SPEC_STRUCT (type)->fields, desig->designator.tag)))
+        {
+          sflds->implicit = 1;
+          sym = newNode (PTR_OP, newNode ('&', sym, NULL), newAst_VALUE (symbolVal (sflds)));
+          type = sflds->type;
+        }
+      else if (desig->type == DESIGNATOR_ARRAY && IS_ARRAY (type) &&
+               (!DCL_ELEM (type) || desig->designator.elemno < (int) DCL_ELEM (type)))
+        {
+          sym = newNode ('[', sym, newAst_VALUE (valueFromLit ((float) desig->designator.elemno)));
+          type = type->next;
+        }
+      else
+        {
+          werrorfl (ilist->filename, ilist->lineno, E_BAD_DESIGNATOR);
+          return wid;
+        }
+      sym = decorateType (resolveSymbols (sym), RESULT_TYPE_NONE, true);
+    }
+
+  return createIval (sym, type, ilist, wid, rootValue, 1);
+}
+
+/*-----------------------------------------------------------------*/
+/* designatedIlist - normalize an initializer list for             */
+/*   createIvalStruct(), which handles leading designators for     */
+/*   distinct members followed by positional entries. Any other    */
+/*   list with designators is reordered via reorderIlistCode()     */
+/*   into one designated entry per initialized member, collecting  */
+/*   subobject overrides in PARTS.                                 */
+/*-----------------------------------------------------------------*/
+static initList *
+designatedIlist (sym_link *type, initList *ilist, initList **parts)
+{
+  initList *iloop, *jloop, *head = NULL, **end = &head;
+  symbol *sflds = SPEC_STRUCT (type)->fields;
+  bool asis = true;
+
+  for (iloop = ilist->init.deep; iloop && iloop->designation; iloop = iloop->next)
+    for (jloop = ilist->init.deep; jloop != iloop; jloop = jloop->next)
+      if (iloop->designation->type == DESIGNATOR_STRUCT && jloop->designation->type == DESIGNATOR_STRUCT &&
+          !strcmp (iloop->designation->designator.tag->name, jloop->designation->designator.tag->name))
+        asis = false;
+  /* Unions take only one initializer; let createIvalStruct() handle the rest. */
+  for (; iloop && SPEC_STRUCT (type)->type != UNION; iloop = iloop->next)
+    if (iloop->designation)
+      asis = false;
+  if (asis || !sflds)
+    return ilist->init.deep;
+
+  ilist = reorderIlistCode (type, ilist, parts);
+  for (iloop = ilist ? ilist->init.deep : NULL; sflds && iloop; sflds = sflds->next)
+    {
+      if (IS_BITFIELD (sflds->type) && SPEC_BUNNAMED (sflds->etype))
+        continue;
+      if (iloop->type != INIT_HOLE)
+        {
+          iloop->designation = newDesignation (DESIGNATOR_STRUCT, sflds);
+          *end = iloop;
+          end = &iloop->next;
+        }
+      iloop = iloop->next;
+    }
+  *end = NULL;
+
+  return head;
+}
+
 static int aggregateIsAutoVar = 0;
 
 /*-------------------------------------------------------------------*/
@@ -1368,7 +1449,8 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
   if (ilist && ilist->type != INIT_DEEP)
     return createIvalType (sym, type, ilist);
 
-  initList *iloop = ilist ? ilist->init.deep : NULL;
+  initList *parts = NULL;
+  initList *iloop = ilist ? designatedIlist (type, ilist, &parts) : NULL;
 
   /* In struct { struct { int x; }; int y; } s = { .y = 1 }, the
      omitted member is the anonymous struct. Recurse into it to zero x
@@ -1625,6 +1707,9 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
     }
 
 release:
+  for (; parts; parts = parts->next)
+    rast = createIvalPart (sym, type, parts->designation, parts, rast, rootValue);
+
   deleteSet (&initialized_fields);
 
   return rast;
@@ -1637,7 +1722,7 @@ static ast *
 createIvalArray (ast * sym, sym_link * type, initList * ilist, ast * rootValue)
 {
   ast *rast = NULL;
-  initList *iloop;
+  initList *iloop, *elem, *parts = NULL;
   int lcnt = 0, size = 0, idx = 0;
   literalList *literalL;
   sym_link *etype = getSpec (type);
@@ -1699,33 +1784,23 @@ createIvalArray (ast * sym, sym_link * type, initList * ilist, ast * rootValue)
     }
   else
     {
-      const bool automatic = AST_SYMBOL (rootValue)->islocal && !SPEC_STAT (etype);
-      bitVect *initialised = NULL;
-      int firstGap = 0;
-      bool fillingGaps = false;
+      /* Reorder designated lists into element order so nested designators
+         for the same element are merged and omitted slots become INIT_HOLE
+         entries that the loop below can zero. */
+      for (elem = iloop; elem && !elem->designation; elem = elem->next)
+        ;
+      if (elem)
+        {
+          ilist = reorderIlistCode (type, ilist, &parts);
+          iloop = ilist ? ilist->init.deep : NULL;
+        }
 
       for (;;)
         {
           ast *aSym;
-          if (!iloop)
+          if (!iloop && ((lcnt && size >= lcnt) || !DCL_ELEM (type) || !AST_SYMBOL (rootValue)->islocal))
             {
-              if (initialised)
-                {
-                  /* A designator can jump in either direction. Emit each
-                     omitted element once after all explicit entries. */
-                  int bound = lcnt ? lcnt : size;
-                  if (!fillingGaps)
-                    {
-                      idx = firstGap;
-                      fillingGaps = true;
-                    }
-                  while (idx < bound && bitVectBitValue (initialised, idx))
-                    idx++;
-                  if (idx >= bound)
-                    break;
-                }
-              else if ((lcnt && size >= lcnt) || !DCL_ELEM (type) || !AST_SYMBOL (rootValue)->islocal)
-                break;
+              break;
             }
 
           if (iloop && iloop->designation)
@@ -1736,12 +1811,6 @@ createIvalArray (ast * sym, sym_link * type, initList * ilist, ast * rootValue)
                 }
               else
                 {
-                  if (automatic && !initialised)
-                    {
-                      /* The preceding positional entries initialised a contiguous prefix. */
-                      firstGap = idx;
-                      initialised = newBitVect (lcnt ? lcnt : idx + 1);
-                    }
                   idx = iloop->designation->designator.elemno;
                   if (iloop->designation->next)
                     {
@@ -1778,17 +1847,29 @@ createIvalArray (ast * sym, sym_link * type, initList * ilist, ast * rootValue)
               break;
             }
 
-          if (initialised && iloop && idx >= 0)
-            initialised = bitVectSetBit (initialised, idx);
+          elem = iloop;
+          if (iloop && iloop->type == INIT_HOLE)
+            {
+              /* Static storage is already zero-initialized. */
+              if (!AST_SYMBOL (rootValue)->islocal)
+                {
+                  idx++;
+                  iloop = iloop->next;
+                  continue;
+                }
+              elem = NULL;
+            }
+
           aSym = newNode ('[', sym, newAst_VALUE (valueFromLit ((float) (idx))));
           setAstFileLine (aSym, iloop ? iloop->filename : sym->filename, iloop ? iloop->lineno : sym->lineno);
           aSym = decorateType (resolveSymbols (aSym), RESULT_TYPE_NONE, true);
-          rast = createIval (aSym, type->next, iloop, rast, rootValue, 0);
+          rast = createIval (aSym, type->next, elem, rast, rootValue, 0);
           idx++;
           iloop = (iloop ? iloop->next : NULL);
         }
 
-      freeBitVect (initialised);
+      for (; parts; parts = parts->next)
+        rast = createIvalPart (sym, type, parts->designation, parts, rast, rootValue);
     }
 
   /* if we have not been given a size  */
