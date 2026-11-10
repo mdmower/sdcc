@@ -4717,6 +4717,23 @@ ast2iCode (ast * tree, int lvl)
       return NULL;
     }
 
+  /* Re-dispatch a struct or union comma return on its right operand so the
+     struct-return paths below apply. Inlined calls (expandInlineFuncs()) and
+     struct assignments (rewriteStructAssignment()) also arrive as comma
+     expressions. */
+  if (tree->opval.op == RETURN && IS_AST_OP (tree->right) && tree->right->opval.op == ',' && IS_STRUCT (tree->right->ftype))
+    {
+      ast *comma = tree->right;
+
+      ast2iCode (comma->left, lvl + 1);
+      tree->right = comma->right;
+      ast2iCode (tree, lvl);
+      /* Restore the comma node so createFunction() can deallocate variables
+         from blocks in its left operand. */
+      tree->right = comma;
+      return NULL;
+    }
+
   /* the struct or union value of a call is returned from the object that holds it */
   if (tree->opval.op == RETURN && IS_AST_OP (tree->right) && tree->right->opval.op == CALL && IS_STRUCT (tree->right->ftype))
     {
