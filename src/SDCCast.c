@@ -3714,9 +3714,14 @@ checkPtrCast (sym_link *newType, sym_link *orgType, bool implicit, bool orgIsNul
                         {
                           errors += werror (W_LITERAL_GENERIC);
                         }
-                      else
+                      else if (getSize (orgType) < GPTRSIZE)
                         {
                           errors += werror (W_NONPTR2_GENPTR);
+                        }
+                      else if (implicit)
+                        {
+                          // The integer can hold the storage byte, so only flag implicit conversions.
+                          errors += werror (W_INTEGRAL2PTR_NOCAST);
                         }
                     }
                   else if (implicit)
