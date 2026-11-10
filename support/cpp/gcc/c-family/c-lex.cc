@@ -487,7 +487,15 @@ c_common_has_builtin (cpp_reader *pfile)
 	break;
     }
 
+#if 0 // sdcpp
   return names_builtin_p (name);
+#else // sdcpp
+  /* sdcpp: The target port and sdcc's symbol table are not available
+     here, so port-specific built-ins cannot be queried.  Match only the
+     two built-ins present on every port.  */
+  return (!strcmp (name, "__builtin_offsetof")
+	  || !strcmp (name, "__builtin_unreachable"));
+#endif // sdcpp
 }
 
 
