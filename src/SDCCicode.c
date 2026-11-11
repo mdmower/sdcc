@@ -3041,7 +3041,10 @@ geniCodeAddressOf (operand *op)
   sym_link *optype = operandType (op);
   sym_link *opetype = getSpec (optype);
 
-  if (IS_ITEMP (op) && IS_PTR (optype))
+  /* Most pointer-type lvalue iTemps already carry the address type.
+     Operands marked aggr2ptr by geniCodeArray() carry the element's
+     own pointer type instead and must fall through to add a pointer. */
+  if (IS_ITEMP (op) && IS_PTR (optype) && !op->aggr2ptr)
     {
       op = operandFromOperand (op);
       op->isaddr = 0;
