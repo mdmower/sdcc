@@ -479,8 +479,21 @@ FBYNAME (labelJTInRange)
       if (!lbl)
         return false;
 
-      dist = (pcDistance (currPl, lbl, true) +
-              pcDistance (currPl, lbl, false));
+      dist = pcDistance (currPl, lbl, true);
+      if (dist)
+        {
+          /* The label precedes the jump table. Backward pcDistance()
+             measures to the end of currPl (at least 1 byte), so dist-1
+             bounds the distance to the start of currPl. The replacement
+             starts the 2-byte sjmp table 4 bytes past that point. */
+          if (dist-1 +          /* label to start of currPl */
+              4+2*(i+1)         /* start of currPl to end of this sjmp */
+              > 127)            /* range of sjmp */
+            return false;
+          continue;
+        }
+
+      dist = pcDistance (currPl, lbl, false);
 
       /* three terms used to calculate allowable distance */
       /* Could be made more exact and port-specific. */
