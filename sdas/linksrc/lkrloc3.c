@@ -686,6 +686,21 @@ relr3(void)
 				}
 			}
 		}
+
+/* sdld specific */
+                /*
+                 * R3_BYTE with R_BYT3 offset adjust
+                 *
+                 * Each R_BYT3 byte relocation occupies a_bytes bytes in the T line,
+                 * but only one byte is output. R3_BYTX is already adjusted above;
+                 * performing this adjustment after error processing keeps the
+                 * reported error offset at the byte preceding the output byte.
+                 */
+                if ((mode & R3_BYTE) && (mode & R_BYT3) &&
+                    !(mode & R3_BYTX)) {
+                        rtofst += (a_bytes - 1);
+                }
+/* end sdld specific */
 	}
 	if (uflag != 0) {
 		lkulist(1);
