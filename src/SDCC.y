@@ -2367,15 +2367,19 @@ else_statement
 
 selection_header
    : expression               { $$ = newNode(NULLOP, NULL, $1); }
-   | declaration expression   {
+   | declaration              {
                                 if (!options.std_c2y)
                                   werror(E_SELECTION_DECLARATION_C2Y);
 
                                 if ($1 && IS_TYPEDEF($1->etype))
                                   allocVariables($1);
                                 ignoreTypedefType = 0;
+                                /* Add the declaration before the expression is parsed. The actions */
+                                /* for typeof and &* look up their operand during the parse. */
                                 addSymChain(&$1);
-                                $$ = newNode(NULLOP, newAst_VALUE(symbolVal($1)), $2);
+                              }
+     expression               {
+                                $$ = newNode(NULLOP, newAst_VALUE(symbolVal($1)), $3);
                               }
    | simple_declaration       {
                                 if (!options.std_c2y)
