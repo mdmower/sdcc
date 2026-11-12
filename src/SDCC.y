@@ -3007,7 +3007,9 @@ opt_stag
 stag
    : identifier
         {  /* add name to structure table */
-          ignoreTypedefType = 0;
+          /* Disable typedef lookup for the lookahead token after the tag;
+             the lexer clears ignoreTypedefType on '{'. */
+          ignoreTypedefType = 1;
           $$ = newStruct($1->name);
           $$->level = NestLevel;
           $$->block = currBlockno;
