@@ -3058,6 +3058,12 @@ geniCodeAddressOf (operand *op)
 /*  return op; */
 /*     } */
 
+  /* For function-pointer array elements, geniCodeArray() leaves the
+     array type on the aggr2ptr iTemp. Unwrap to the element type so
+     the result points to the element rather than the array. */
+  if (IS_ITEMP (op) && op->aggr2ptr && IS_ARRAY (optype))
+    optype = optype->next;
+
   p = newLink (DECLARATOR);
 
   /* set the pointer depending on the storage class */
