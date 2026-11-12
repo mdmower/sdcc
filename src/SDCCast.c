@@ -5489,6 +5489,10 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
       /* rewrite the tree */
       if (IS_LITERAL (RTYPE (tree)) && IS_LITERAL (LTYPE (tree)))
         {
+          /* Fold constants in their promoted types rather than char; folding in
+             8 bits can overflow before assignment range checks run. */
+          if (resultTypeProp == RESULT_TYPE_CHAR)
+            resultTypeProp = RESULT_TYPE_NONE;
           tree->left = addCast (tree->left, resultTypeProp, true);
           tree->right = addCast (tree->right, resultTypeProp, true);
           rewriteAstNodeVal (tree, valPlus (valFromType (LETYPE (tree)), valFromType (RETYPE (tree)), reduceTypeAllowed));
@@ -5650,6 +5654,10 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
       /* rewrite the tree */
       if (IS_LITERAL (RTYPE (tree)) && IS_LITERAL (LTYPE (tree)))
         {
+          /* Fold constants in their promoted types rather than char; folding in
+             8 bits can overflow before assignment range checks run. */
+          if (resultTypeProp == RESULT_TYPE_CHAR)
+            resultTypeProp = RESULT_TYPE_NONE;
           tree->left = addCast (tree->left, resultTypeProp, true);
           tree->right = addCast (tree->right, resultTypeProp, true);
           rewriteAstNodeVal (tree, valMinus (valFromType (LETYPE (tree)), valFromType (RETYPE (tree)), reduceTypeAllowed));
@@ -5879,7 +5887,13 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
 
       /* make smaller type only if it's a LEFT_OP */
       if (tree->opval.op == LEFT_OP)
-        tree->left = addCast (tree->left, resultTypeProp, true);
+        {
+          /* Keep the left operand promoted when folding a constant shift;
+             shifting in 8 bits can overflow before assignment range checks run. */
+          if (resultTypeProp == RESULT_TYPE_CHAR && IS_LITERAL (LTYPE (tree)) && IS_LITERAL (RTYPE (tree)))
+            resultTypeProp = RESULT_TYPE_NONE;
+          tree->left = addCast (tree->left, resultTypeProp, true);
+        }
 
       propagateConstExpr (&tree->left, resultType, reduceTypeAllowed);
       propagateConstExpr (&tree->right, resultType, reduceTypeAllowed);

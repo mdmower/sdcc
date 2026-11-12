@@ -2925,7 +2925,9 @@ valUnaryPM (value * val, bool reduceType)
       else
         SPEC_CVAL (val->etype).v_int = -SPEC_CVAL (val->etype).v_int;
 
-      if (SPEC_NOUN (val->etype) == V_CHAR)
+      /* Also promote bool, since cheapestVal() narrows 0 and 1 to bool and
+         that type cannot represent -1. */
+      if (SPEC_NOUN (val->etype) == V_CHAR || IS_BOOLEAN (val->etype))
         {
           /* promote to 'signed int', cheapestVal() might reduce it again */
           SPEC_USIGN (val->etype) = 0;
@@ -3547,6 +3549,12 @@ valBitwise (value * lval, value * rval, int op, bool reduceType)
   val->type = computeType (lval->etype, rval->etype, RESULT_TYPE_CHAR, op);
   val->etype = getSpec (val->type);
   SPEC_SCLS (val->etype) = S_LITERAL;
+  /* Because bool literals lack SPEC_USIGN, computeType() returns signed
+     char when combining a bool with an unsigned char. Force the result
+     unsigned so values above 127 do not become negative. */
+  if (IS_CHAR (val->etype) &&
+      (IS_BOOLEAN (lval->etype) && SPEC_USIGN (rval->etype) || IS_BOOLEAN (rval->etype) && SPEC_USIGN (lval->etype)))
+    SPEC_USIGN (val->etype) = 1;
 
   switch (op)
     {
