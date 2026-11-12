@@ -806,8 +806,13 @@ minit(void)
 
 	/*
 	 * Address Space
+	 *
+	 * Use 32-bit expression masks so packed four-register __sfr32
+	 * addresses are not sign-extended from bit 23, while keeping
+	 * 3-byte T-line addresses in the object file.
 	 */
-	exprmasks(3);
+	exprmasks(4);
+	a_bytes = 3;
 
 	/*
 	 * First time only:
