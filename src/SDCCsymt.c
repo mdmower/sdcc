@@ -1635,7 +1635,7 @@ addSymChain (symbol **symHead)
         {
           symbol *csym;
           bool declaration_with_no_linkage_visible =
-            (csym = findSymWithLevel (SymbolTab, sym)) && csym->level && !IS_STATIC (csym->etype) && !IS_EXTERN (csym->type);
+            (csym = findSymWithLevel (SymbolTab, sym)) && csym->level && !IS_STATIC (csym->etype) && !IS_EXTERN (csym->etype);
 
           long saveLevel = sym->level;
           sym->level = 0;
@@ -1668,10 +1668,10 @@ addSymChain (symbol **symHead)
       /* if already exists in the symbol table on the same level, ignoring sublevels */
       if ((csym = findSymWithLevel (SymbolTab, sym)) && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
         {
-          /* if not formal parameter and not in file scope
-             then show symbol redefined error
-             else check if symbols have compatible types */
-          if (!sym->_isparm && sym->level > 0)
+          /* Reject redefinitions at block scope, except for parameters and
+             redeclarations with linkage that have no initializer; otherwise
+             check that the types are compatible. */
+          if (!sym->_isparm && sym->level > 0 && !(IS_EXTERN (csym->etype) && IS_EXTERN (sym->etype) && !sym->ival))
             error = 1;
           else
             {
@@ -1755,6 +1755,18 @@ addSymChain (symbol **symHead)
                 fprintf (stderr, " at 0x%x", SPEC_ADDR (sym->etype));
               fprintf (stderr, "'\n");
 #endif
+              continue;
+            }
+
+          /* Keep the earlier block-scope symbol in the symbol table with the
+             composite type so expressions between the declarations still find
+             that symbol, and unlink this duplicate from the chain. */
+          if (!sym->_isparm && sym->level > 0)
+            {
+              symPtrPtr = symHead;
+              while (*symPtrPtr != sym)
+                symPtrPtr = &(*symPtrPtr)->next;
+              *symPtrPtr = sym->next;
               continue;
             }
 

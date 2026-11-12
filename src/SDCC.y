@@ -3192,6 +3192,9 @@ declaration_list
          werror (E_VLA_OBJECT);
        else*/
          addSymChain(&$1);
+       /* Refresh $$ in case addSymChain() unlinked the head of $1. */
+       if ($$)
+         $$ = $1;
      }
 
    | declaration_list declaration
@@ -3201,9 +3204,12 @@ declaration_list
        /* if this is a typedef */
        if ($2 && IS_TYPEDEF($2->etype)) {
          allocVariables ($2);
+         addSymChain(&$2);
          $$ = $1;
        }
        else {
+         /* Call addSymChain() first, as it may unlink duplicates from $2. */
+         addSymChain(&$2);
          /* get to the end of the previous decl */
          if ( $1 ) {
            $$ = sym = $1;
@@ -3218,7 +3224,6 @@ declaration_list
        if (IS_ARRAY ($2->type) && DCL_ARRAY_VLA ($2->type))
          werror (E_VLA_OBJECT);
        else*/
-         addSymChain(&$2);
      }
    ;
 
