@@ -30,7 +30,7 @@
 #include <string.h>
 
 
-symbol *designatedAlternative (symbol *sflds, initList *iloop, initList **ilist, symbol **after);
+symbol *designatedAlternative (symbol *sflds, bool isunion, initList *iloop, initList **ilist, symbol **after, symbol **kept);
 bool fieldHasIval (symbol *field);
 
 extern symbol *interrupts[256];
@@ -885,12 +885,17 @@ pic16_printIvalStruct (symbol *sym, sym_link *type, initList *ilist, char ptype,
       if (IS_BITFIELD (sflds->type) && !SPEC_BLEN (sflds->etype))
         sflds = sflds->next;
 
+  bool isunion = SPEC_STRUCT (type)->type == UNION;       /* sflds is the first member of a union */
+  symbol *kept = NULL;          /* for designatedAlternative() */
+
   while (sflds)
     {
       unsigned int oldoffset = sflds->offset;
       initList *desigilist = NULL;
       symbol *after = NULL;
-      symbol *desig = designatedAlternative (sflds, iloop, &desigilist, &after);
+      symbol *desig = designatedAlternative (sflds, isunion, iloop, &desigilist, &after, &kept);
+
+      isunion = false;
 
       if (desig)
         {
