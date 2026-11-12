@@ -4266,6 +4266,9 @@ replace restart {
 	; peephole 257.b jumped to %6 directly instead of via %5.
 } if label5IsUncondJumpTo6(), labelInRange(%6), notSame(%5 %6), labelRefCountChange(%5 -1), labelRefCountChange(%6 +1)
 
+// Widening sjmp to ljmp adds 1 byte, so instructionSize() in main.c
+// reports sjmp as 3 bytes. Rule 250.a's sjmp has no iCode and is
+// excluded here only because notInJumpTable() rejects such lines.
 replace restart {
 	sjmp	%5
 } by {

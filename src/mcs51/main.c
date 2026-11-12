@@ -560,7 +560,10 @@ instructionSize(char *inst, char *op1, char *op2)
   if (ISINST ("lcall")) return 3;
   if (ISINST ("ret")) return 1;
   if (ISINST ("ljmp")) return 3;
-  if (ISINST ("sjmp")) return 2;
+  /* Report 3 instead of the actual 2 bytes: peephole rule 257.c can widen
+     an sjmp to an ljmp after labelInRange() has already checked enclosing
+     short jumps. */
+  if (ISINST ("sjmp")) return 3;
   if (ISINST ("rlc")) return 1;
   if (ISINST ("rrc")) return 1;
   if (ISINST ("rl")) return 1;
