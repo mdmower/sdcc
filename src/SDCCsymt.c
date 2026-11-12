@@ -2760,7 +2760,11 @@ leaveBlockScope (int block)
               /* Temporary fix for bug #3289 - leave enums in scope. */
               /* This is also buggy but compatible with 4.1.0 and    */
               /* earlier behavior and less likely to trigger errors. */
-              if (sym->etype && SPEC_ENUM(sym->etype))
+              /* Only enumeration constants need this workaround:    */
+              /* BLOCK nodes do not list them, so resolveSymbols()   */
+              /* cannot mark them back in scope. Enum objects and    */
+              /* typedef names fall through to clear isinscope.      */
+              if (sym->etype && SPEC_ENUM(sym->etype) && IS_LITERAL(sym->etype))
                 continue;
               /* Everything else, mark as out of scope. */
               sym->isinscope = 0;
