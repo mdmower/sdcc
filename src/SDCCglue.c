@@ -1843,8 +1843,10 @@ printIvalPtr (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oBuf)
   if (!(val = initPointer (ilist, type, 1)))
     return;
 
-  /* if character pointer */
-  if (IS_CHAR (type->next) || IS_INT (type->next) && IS_UNSIGNED (type->next))
+  /* character pointer, or a string literal (marked IS_LITERAL, so emit
+     the string label here instead of falling through to literal bytes) */
+  if (IS_CHAR (type->next) || IS_INT (type->next) && IS_UNSIGNED (type->next) ||
+      IS_LITERAL (val->etype) && val->sym && val->sym->isstrlit)
     if (printIvalCharPtr (sym, type, val, oBuf))
       return;
 
