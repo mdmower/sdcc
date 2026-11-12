@@ -4081,7 +4081,8 @@ eBBlockFromiCode (iCode *ic)
   if (!options.lessPedantic)
     {
       // this is a good place to check missing return values
-      if (currFunc)
+      // skip static initializer code in statsg, which has no return statement
+      if (currFunc && GcurMemmap != statsg)
         {
           // the user is on his own with naked functions...
           if (!IS_VOID(currFunc->etype) && !FUNC_ISNAKED(currFunc->type))

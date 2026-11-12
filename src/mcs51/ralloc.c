@@ -545,6 +545,14 @@ createStackSpil (symbol * sym)
      we need to allocate this on the stack : this is really a
      hack!! but cannot think of anything better at this time */
 
+  /* Spill locations belong to a function; global initializer code runs
+     outside any function and cannot spill. */
+  if (!currFunc)
+    {
+      werror (E_CONST_EXPECTED);
+      exit (1);
+    }
+
   dbuf_init (&dbuf, 128);
   dbuf_printf (&dbuf, "sloc%d", _G.slocNum++);
   sloc = newiTemp (dbuf_c_str (&dbuf));
