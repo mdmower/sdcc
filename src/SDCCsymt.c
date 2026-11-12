@@ -4537,9 +4537,24 @@ processFunc (symbol *func, sym_link *funcType)
               SPEC_ARGREG (val->sym->etype) = argreg;
             }
         }
-      else if (IFFUNC_ISREENT (funcType))
+      else
         {
-          FUNC_HASSTACKPARM (funcType) = 1;
+          /* Clear flags set by an earlier pass. processFunc() can run before
+             the return type is attached, such as for function attributes, and
+             a port's reg_parm() may inspect the return type. */
+          if (IS_REGPARM (val->etype))
+            {
+              SPEC_REGPARM (val->etype) = 0;
+              SPEC_ARGREG (val->etype) = 0;
+            }
+          if (val->sym && IS_REGPARM (val->sym->etype))
+            {
+              SPEC_REGPARM (val->sym->etype) = 0;
+              SPEC_ARGREG (val->sym->etype) = 0;
+            }
+
+          if (IFFUNC_ISREENT (funcType))
+            FUNC_HASSTACKPARM (funcType) = 1;
         }
 
       /* if this is an internal generated function call */
