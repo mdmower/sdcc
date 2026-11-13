@@ -3162,13 +3162,18 @@ geniCodeDerefPtr (operand *op, int lvl)
       return op;
     }
 
-  if (IS_TRUE_SYMOP (op) || IS_OP_LITERAL (op))
+  /* Struct and union rvalues are represented by the object's address, so keep
+     the pointer value instead of loading through it. */
+  bool structval = IS_STRUCT (optype->next) && !isLvaluereq (lvl);
+
+  if (IS_TRUE_SYMOP (op) || IS_OP_LITERAL (op) || structval)
     {
       // For a true symop, we need the iTemp copy, since setOperandType below will fail otherwise.
       /* To avoid problems converting a dereferenced literal pointer */
       /* back and forth between lvalue and rvalue formats, replace   */
       /* the literal pointer with an iTemp and assign the literal    */
       /* value to the iTemp. */
+      // For a struct or union rvalue, copy into an iTemp so setOperandType() below does not overwrite the pointer's type.
       iCode *ic;
       operand *iop = newiTempOperand (optype, 0);
       SPEC_SCLS (OP_SYM_ETYPE (iop)) = S_AUTO;   /* remove S_LITERAL */
@@ -3202,7 +3207,7 @@ geniCodeDerefPtr (operand *op, int lvl)
   op->isaddr = (IS_PTR (rtype) ||
                 IS_STRUCT (rtype) || IS_INT (rtype) || IS_BITINT (rtype) || IS_BOOL (rtype) || IS_CHAR (rtype) || IS_FLOAT (rtype) || IS_FIXED (rtype));
 
-  if (!isLvaluereq (lvl))
+  if (!isLvaluereq (lvl) && !structval)
     op = geniCodeRValue (op, true);
 
   if (IS_DECL (rtype))
@@ -3216,6 +3221,13 @@ geniCodeDerefPtr (operand *op, int lvl)
       SPEC_VOLATILE (rtype) = 0;
     }
   setOperandType (op, rtype);
+
+  if (structval)
+    {
+      /* Consumers derive the pointer kind from the output class (SPEC_OCLS). */
+      op->isaddr = 0;
+      setOClass (optype, getSpec (operandType (op)));
+    }
 
   return op;
 }
@@ -3700,9 +3712,6 @@ geniCodeSEParms (ast *parms, int lvl, sym_link *ftype)
   if (IS_CAST_OP (parms) && IS_PTR (parms->ftype) && IS_ADDRESS_OF_OP (parms->right))
     parms->right->left->lvalue = 1;
 
-  if (parms->type == EX_OP && parms->opval.op == '[' && IS_STRUCT (parms->ftype)) // Do not dereference pointer to struct.
-    parms->opval.op = '+';
-
   parms->opval.oprnd = geniCodeRValue (operandFromAst (parms, lvl, true), false);
   if (IFFUNC_ISDYNAMICC (ftype)) // Dynamic C passes first param both in register and on stack. Need an iTemp to avoid duplication (and double read of volatile, etc).
     {
@@ -3786,6 +3795,8 @@ send:
  
               // Keep this one in mind in so we can move it later.
               operand *dstop = geniCodeCast (FUNC_ARGS(builtin_memcpy->type)->type, operandFromValue (argVals, true), false);
+              // Convert the source operand to the pointer kind expected by memcpy().
+              pval = geniCodeCast (FUNC_ARGS(builtin_memcpy->type)->next->type, pval, false);
               castic_end = iCodeChainEnd;
               if (IS_REGPARM (FUNC_ARGS (builtin_memcpy->type)->etype))
                 {
