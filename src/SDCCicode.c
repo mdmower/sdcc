@@ -5014,6 +5014,38 @@ ast2iCode (ast * tree, int lvl)
           right = geniCodeRValue (right, true);
         else
           right = geniCodeRValue (right, false);
+
+        /* When left and right types differ only in signedness, checkTypes()
+           leaves the right operand uncast, so convert the assignment result
+           to the left operand's type here. Bit-fields are excluded because
+           geniCodeAssign() returns the left operand for them. */
+        if (!IS_BITVAR (tree->ftype) && compareType (tree->ftype, operandType (right), false) == -2)
+          {
+            sym_link *type = copyLinkChain (tree->ftype);
+
+            /* Do not propagate volatile or _Atomic onto the cast's iTemp (see checkTypes()). */
+            if (IS_DECL (type))
+              {
+                DCL_PTR_VOLATILE (type) = 0;
+                DCL_PTR_ATOMIC (type) = 0;
+              }
+            else
+              {
+                SPEC_VOLATILE (type) = 0;
+                SPEC_ATOMIC (type) = 0;
+              }
+
+            /* Cast a volatile right operand before storing so it is read only
+               once. Otherwise emit the store first so the assignment iCode stays
+               unchanged and dead-code elimination can drop an unused cast. */
+            if (isOperandVolatile (right, false))
+              right = geniCodeCast (type, right, true);
+            else
+              {
+                geniCodeAssign (left, right, 0, 1);
+                return geniCodeCast (type, right, true);
+              }
+          }
         return geniCodeAssign (left, right, 0, 1);
       }
     case MUL_ASSIGN:
