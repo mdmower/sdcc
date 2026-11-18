@@ -86,7 +86,9 @@ typedef struct ast
     /* if switch then switch values */
     struct
     {
-      value *swVals;            /* switch comparison values */
+      value *swVals;            /* switch comparison values; ranges use */
+                                /* two entries: lower bound, then upper */
+                                /* bound marked with caseRangeEnd       */
       int swDefault;            /* default if present       */
       int swNum;                /* switch number            */
       char *swSuffix;

@@ -4261,7 +4261,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
   long long min, max, cnt = 1;
   value *vch, *maxVal;
   iCode *ic;
-  symbol *falseLabel;
+  symbol *falseLabel, *caseLabel;
   set *labels = NULL;
   sym_link *cetype = getSpec (operandType (cond));
   int sizeofMinCost, sizeofZeroMinCost, sizeofMaxCost;
@@ -4278,6 +4278,8 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
   /* If not all integer numbers are present the algorithm */
   /* inserts jumps to the default label for the missing numbers */
   /* and decides later whether it is worth it */
+  /* Each case range occupies two nodes in the list, matching */
+  /* the two comparisons emitted when no jump table is built. */
   min = (long) ullFromVal (vch = caseVals);
 
   while (vch->next)
@@ -4350,8 +4352,17 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 
   // The match & jump sequence results in the instruction sequence being executed depending far more on the condition value,
   // and thus introduces worse timing and energy side channels, and they get worse the more cases there are.
-  if (cnt > 2 && optimize.nosidechannels)
-    sizeofMatchJump = INT_MAX;
+  // Count each individual value in a case range toward this threshold.
+  if (optimize.nosidechannels)
+    {
+      int values = cnt;
+
+      for (vch = caseVals; vch->next; vch = vch->next)
+        if (vch->next->caseRangeEnd)
+          values += (int) ulFromVal (vch->next) - (int) ulFromVal (vch) - 1;
+      if (values > 2)
+        sizeofMatchJump = INT_MAX;
+    }
 
   /* If the size cost of the jump table is uneconomical then exit */
   if (sizeofMatchJump < sizeofJumpTable)
@@ -4385,9 +4396,17 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
           /* Explicit case: make a new label for it. */
           dbuf_printf (&dbuf, "_case_%d_%lld%s", tree->values.switchVals.swNum, i,
                        tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
-          addSet (&labels, newiTempLabel (dbuf_c_str (&dbuf)));
+          caseLabel = newiTempLabel (dbuf_c_str (&dbuf));
+          addSet (&labels, caseLabel);
           dbuf_destroy (&dbuf);
           vch = vch->next;
+          /* Case range: reuse that label for the remaining values. */
+          if (vch && vch->caseRangeEnd)
+            {
+              for (t = (long) ullFromVal (vch); i < t; i++)
+                addSet (&labels, caseLabel);
+              vch = vch->next;
+            }
           if (vch)
             t = (long) ullFromVal (vch);
         }
@@ -4442,6 +4461,39 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 }
 
 /*-----------------------------------------------------------------*/
+/* geniCodeCaseRange - emit bound checks and branch to caseLabel   */
+/*                     when cond lies within [low, high]           */
+/*-----------------------------------------------------------------*/
+static void
+geniCodeCaseRange (operand * cond, value * low, value * high, symbol * caseLabel, bool noneBelow)
+{
+  iCode *ic;
+  sym_link *ctype = operandType (cond);
+  symbol *nextLabel = newiTempLabel (NULL);
+
+  /* Skip the lower check when cond cannot be below low, and skip   */
+  /* the upper check when high is the maximum of ctype. Still emit  */
+  /* a comparison for any bound outside ctype so the compiler keeps */
+  /* its out-of-range diagnostic.                                   */
+  if (!noneBelow || checkConstantRange (ctype, low->etype, EQ_OP, false) == CCR_ALWAYS_FALSE)
+    {
+      ic = newiCodeCondition (geniCodeLogic (cond, operandFromValue (low, true), '<', NULL), nextLabel, NULL);
+      ADDTOCHAIN (ic);
+    }
+
+  if (checkConstantRange (ctype, high->etype, '>', false) != CCR_ALWAYS_FALSE ||
+      checkConstantRange (ctype, high->etype, EQ_OP, false) == CCR_ALWAYS_FALSE)
+    {
+      ic = newiCodeCondition (geniCodeLogic (cond, operandFromValue (high, true), '>', NULL), NULL, caseLabel);
+      ADDTOCHAIN (ic);
+    }
+  else
+    geniCodeGoto (caseLabel);
+
+  geniCodeLabel (nextLabel);
+}
+
+/*-----------------------------------------------------------------*/
 /* geniCodeSwitch - changes a switch to a if statement             */
 /*-----------------------------------------------------------------*/
 void
@@ -4452,18 +4504,25 @@ geniCodeSwitch (ast * tree, int lvl)
   value *caseVals = tree->values.switchVals.swVals;
   symbol *trueLabel, *falseLabel;
   struct dbuf_s dbuf;
+  bool noneBelow = false;
 
   /* If the condition is a literal, then just jump to the */
   /* appropriate case label. */
   if (IS_LITERAL (getSpec (operandType (cond))))
     {
-      int switchVal, caseVal;
+      int switchVal, caseVal, caseValHigh;
 
       switchVal = (int) ulFromVal (OP_VALUE (cond));
       while (caseVals)
         {
-          caseVal = (int) ulFromVal (caseVals);
-          if (caseVal == switchVal)
+          caseVal = caseValHigh = (int) ulFromVal (caseVals);
+          /* Range labels are named after their lower bound. */
+          if (caseVals->next && caseVals->next->caseRangeEnd)
+            {
+              caseVals = caseVals->next;
+              caseValHigh = (int) ulFromVal (caseVals);
+            }
+          if (caseVal <= switchVal && switchVal <= caseValHigh)
             {
               struct dbuf_s dbuf;
 
@@ -4503,16 +4562,34 @@ geniCodeSwitch (ast * tree, int lvl)
   /* for the cases defined do */
   while (caseVals)
     {
-      operand *compare = geniCodeLogic (cond, operandFromValue (caseVals, true), EQ_OP, NULL);
-
       dbuf_init (&dbuf, 128);
       dbuf_printf (&dbuf, "_case_%d_%d%s", tree->values.switchVals.swNum, (int) ulFromVal (caseVals),
                    tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
       trueLabel = newiTempLabel (dbuf_c_str (&dbuf));
       dbuf_destroy (&dbuf);
 
-      ic = newiCodeCondition (compare, trueLabel, NULL);
-      ADDTOCHAIN (ic);
+      /* Cases are tested in ascending order, so cond cannot be below */
+      /* this case once a case reaches the type's minimum and later   */
+      /* cases continue without a gap.                                */
+      if (checkConstantRange (operandType (cond), caseVals->etype, '<', false) == CCR_ALWAYS_FALSE)
+        noneBelow = true;
+
+      /* Emit bound checks for a case range instead of per-value tests. */
+      if (caseVals->next && caseVals->next->caseRangeEnd)
+        {
+          geniCodeCaseRange (cond, caseVals, caseVals->next, trueLabel, noneBelow);
+          caseVals = caseVals->next;
+        }
+      else
+        {
+          operand *compare = geniCodeLogic (cond, operandFromValue (caseVals, true), EQ_OP, NULL);
+
+          ic = newiCodeCondition (compare, trueLabel, NULL);
+          ADDTOCHAIN (ic);
+        }
+
+      if (caseVals->next && (int) ulFromVal (caseVals->next) != (int) ulFromVal (caseVals) + 1)
+        noneBelow = false;
       caseVals = caseVals->next;
     }
 
