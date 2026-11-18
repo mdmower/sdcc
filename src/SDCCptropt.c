@@ -264,6 +264,29 @@ ptrBaseRematSym (symbol * ptrsym)
     return NULL;
 }
 
+/*--------------------------------------------------------------------*/
+/* declaredVolatile - return true if type is volatile or contains a   */
+/*   volatile array element or struct/union member                    */
+/*--------------------------------------------------------------------*/
+static bool
+declaredVolatile (sym_link * type)
+{
+  symbol *field;
+
+  if (IS_VOLATILE (type))
+    return true;
+
+  while (IS_ARRAY (type))
+    type = type->next;
+
+  if (IS_STRUCT (type))
+    for (field = SPEC_STRUCT (type)->fields; field; field = field->next)
+      if (declaredVolatile (field->type))
+        return true;
+
+  return false;
+}
+
 
 /*--------------------------------------------------------------------*/
 /* ptrPseudoSymSafe - check to see if the conversion of the result of */
@@ -318,6 +341,13 @@ ptrPseudoSymSafe (symbol * sym, iCode * dic)
   if (IS_CAST_ICODE (ric))
     return 0;
   basesym = OP_SYMBOL (IC_LEFT (ric));
+
+  /* Do not convert volatile reads: a pseudo symbol re-reads the  */
+  /* object at every use instead of once at the pointerGet. Check */
+  /* basesym's declared type for volatile as well, because        */
+  /* geniCodeStruct() marks every union member volatile.          */
+  if (IS_VOLATILE (operandType (IC_LEFT (dic))->next) && declaredVolatile (basesym->type))
+    return 0;
 
   //isGlobal = !basesym->islocal && !basesym->ismyparm;
   ptrsymDclType = aggrToPtrDclType (ptrsym->type, false);
