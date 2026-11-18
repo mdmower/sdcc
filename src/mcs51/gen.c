@@ -4118,6 +4118,8 @@ genCall (iCode * ic)
   bool swapBanks = false;
   bool accuse = false;
   bool accPushed = false;
+  bool buse = false;
+  bool bPushed = false;
   bool resultInF0 = false;
   bool assignResultGenerated = false;
 
@@ -4248,7 +4250,8 @@ genCall (iCode * ic)
       _G.accInUse--;
 
       assignResultValue (IC_RESULT (ic), IC_LEFT (ic));
-      accuse = (IC_RESULT (ic)->aop->regs[A_IDX] > 0);
+      accuse = (IC_RESULT (ic)->aop->regs[A_IDX] >= 0);
+      buse = (IC_RESULT (ic)->aop->regs[B_IDX] >= 0);
       assignResultGenerated = true;
 
       freeAsmop (IC_RESULT (ic), NULL, ic, true);
@@ -4307,6 +4310,12 @@ genCall (iCode * ic)
           emitpush ("acc");
           accPushed = true;
         }
+      if (buse && options.useXstack && optimize.codeSize)
+        {
+          /* sdcc_xpop_regs takes a part of its register mask in b */
+          emitpush ("b");
+          bPushed = true;
+        }
       unsaveRegisters (ic);
     }
 
@@ -4320,6 +4329,8 @@ genCall (iCode * ic)
       freeAsmop (IC_RESULT (ic), NULL, ic, true);
     }
 
+  if (bPushed)
+    emitpop ("b");
   if (accPushed)
     emitpop ("acc");
 }
