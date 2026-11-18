@@ -1798,6 +1798,11 @@ addSymChain (symbol **symHead)
               sym->nullInitialiserWarningEnabled = csym->nullInitialiserWarningEnabled;
             }
           sym->generated |= csym->generated;
+          /* Preserve FUNC_HASBODY on the replacement symbol so later checks still
+             see the definition. Require csym->generated so inline definitions
+             without emitted code are not added to the publics. */
+          if (csym->generated && IFFUNC_HASBODY (csym->type))
+            FUNC_HASBODY (sym->type) = true;
 
           if (IS_EXTERN (sym->etype) && IFFUNC_ISINLINE (csym->type))
             {

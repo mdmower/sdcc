@@ -26,3 +26,14 @@ has_undefined_symbol2(void) {
   /* empty */
 }
 
+/* needed by tests/bug-3357.c
+   Keep the prototype after the definition and do not call bug_3357
+   in this translation unit. */
+int
+bug_3357 (int c)
+{
+  return c + 1;
+}
+
+int bug_3357 (int c);
+
