@@ -1024,6 +1024,13 @@ void lnkarea2 (void)
                 {
                         iram_start = ap->a_addr;
 		}
+                /*The startup code copies XINIT to XISEG as one block. Set the
+                size of each area, so that lnksect2() places its parts together: */
+                else if (!strcmp(ap->a_id, "XINIT") || !strcmp(ap->a_id, "XISEG"))
+                {
+                        for (axp=ap->a_axp; axp; axp=axp->a_axp)
+                                ap->a_size += axp->a_size;
+		}
 		ap = ap->a_ap;
 	}
         if (gs0_ap)
