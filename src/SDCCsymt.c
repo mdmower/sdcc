@@ -2439,7 +2439,7 @@ checkSClass (symbol *sym, bool isProto)
 
   /* global variables declared const put into code */
   /* if no other storage class specified */
-  if ((sym->level == 0 || SPEC_STAT(sym->etype)) && SPEC_SCLS (sym->etype) == S_FIXED && !IS_FUNC (sym->type))
+  if ((sym->level == 0 || SPEC_STAT(sym->etype) || SPEC_EXTR (sym->etype)) && SPEC_SCLS (sym->etype) == S_FIXED && !IS_FUNC (sym->type))
     {
       /* find the first non-array link */
       sym_link *t = sym->type;
@@ -2453,7 +2453,7 @@ checkSClass (symbol *sym, bool isProto)
     }
 
   /* global variable in read-only code space should be a constant */
-  if ((sym->level == 0 || SPEC_STAT(sym->etype)) && SPEC_SCLS (sym->etype) == S_CODE && port->mem.code_ro)
+  if ((sym->level == 0 || SPEC_STAT(sym->etype) || SPEC_EXTR (sym->etype)) && SPEC_SCLS (sym->etype) == S_CODE && port->mem.code_ro)
     {
       /* find the first non-array link */
       sym_link *t = sym->type;
