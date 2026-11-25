@@ -1114,6 +1114,52 @@ fieldHasIval (symbol *field)
 }
 
 /*-----------------------------------------------------------------*/
+/* skipIvalHoles - advance *SFLDS, and *ILOOP, which has the       */
+/*   initializers of the members from *SFLDS on, past the members  */
+/*   whose entry is a hole. Unnamed bit-fields do not have an      */
+/*   entry.                                                        */
+/*-----------------------------------------------------------------*/
+static void
+skipIvalHoles (symbol **sflds, initList **iloop)
+{
+  for (;;)
+    {
+      while (*sflds && !fieldHasIval (*sflds))
+        *sflds = (*sflds)->next;
+      if (!*sflds || !*iloop || (*iloop)->type != INIT_HOLE)
+        break;
+      *iloop = (*iloop)->next;
+      *sflds = (*sflds)->next;
+    }
+}
+
+/*-----------------------------------------------------------------*/
+/* bitFieldUnit - printIvalBitFields() writes the bit-fields that  */
+/*   share bytes in one call, which starts at the first of them.   */
+/*   Return that one for the bit-field FIELD of the members        */
+/*   FIELDS, and in ILIST its place in their initializers ILOOP.   */
+/*-----------------------------------------------------------------*/
+static symbol *
+bitFieldUnit (symbol *fields, initList *iloop, symbol *field, initList **ilist)
+{
+  symbol *unit = NULL;
+
+  for ( ; fields; fields = fields->next)
+    {
+      if (IS_BITFIELD (fields->type) && !SPEC_BSTR (fields->etype))
+        {
+          unit = fields;
+          *ilist = iloop;
+        }
+      if (fields == field)
+        break;
+      if (fieldHasIval (fields))
+        iloop = iloop ? iloop->next : NULL;
+    }
+  return unit;
+}
+
+/*-----------------------------------------------------------------*/
 /* anonLast - promoteAnonStructs() replaces an anonymous struct or */
 /*   union by its members and marks the first and the last of      */
 /*   them. Return the last member of the one that starts at SFLDS: */
@@ -1135,6 +1181,8 @@ anonLast (symbol *sflds, int level)
   return sflds;
 }
 
+static bool noOtherAlternative (symbol *fields, initList *ilist, symbol *field);
+
 /*-----------------------------------------------------------------*/
 /* designatedAlternative - an anonymous union is initialized       */
 /*   through its first alternative, which is what the walk in      */
@@ -1145,10 +1193,14 @@ anonLast (symbol *sflds, int level)
 /*   initializer, and the field the union ends before. ISUNION is  */
 /*   true when SFLDS is the first member of a union type, which is */
 /*   then searched like an anonymous union that ends with the      */
-/*   member list. The walk keeps KEPT between the calls.           */
+/*   member list. The walk keeps KEPT between the calls. A         */
+/*   bit-field is that member only when the others that have an    */
+/*   initializer are bit-fields too, and LIST, the list for all    */
+/*   the members FIELDS, does not have an initializer for a member */
+/*   of another alternative.                                       */
 /*-----------------------------------------------------------------*/
 symbol *
-designatedAlternative (symbol *sflds, bool isunion, initList *iloop, initList **ilist, symbol **after, symbol **kept)
+designatedAlternative (symbol *fields, initList *list, symbol *sflds, bool isunion, initList *iloop, initList **ilist, symbol **after, symbol **kept)
 {
   symbol *f, *desig = NULL;
   initList *desigilist = NULL;
@@ -1167,8 +1219,12 @@ designatedAlternative (symbol *sflds, bool isunion, initList *iloop, initList **
         {
           if (base < 0 || (int) f->offset < base)
             base = (int) f->offset;
-          /* only a member whose bytes can be emitted on their own */
-          if (iloop && iloop->type != INIT_HOLE && !IS_BITFIELD (f->type))
+          /* An unnamed bit-field does not have an initializer. A member
+             that is not a bit-field replaces a bit-field, and a bit-field
+             does not replace it. */
+          if (iloop && iloop->type != INIT_HOLE && fieldHasIval (f) &&
+              (!IS_BITFIELD (f->type) ||
+               ((!desig || IS_BITFIELD (desig->type)) && noOtherAlternative (fields, list, f))))
             {
               desig = f;
               desigilist = iloop;
@@ -1244,7 +1300,8 @@ designatedAlternative (symbol *sflds, bool isunion, initList *iloop, initList **
       if (!nother)
         continue;
 
-      if (!desig && nother == 1 && !nfirst && !IS_BITFIELD (other->type))
+      if (!desig && nother == 1 && !nfirst &&
+          (!IS_BITFIELD (other->type) || noOtherAlternative (fields, list, other)))
         {
           *ilist = otherilist;
           *after = f->next;
@@ -1342,33 +1399,38 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
     {
       unsigned int written = 0;
       /* skip past holes, print value */
-      while (iloop && iloop->type == INIT_HOLE)
+      skipIvalHoles (&sflds, &iloop);
+      while (sflds)
         {
-          iloop = iloop->next;
-          sflds = sflds->next;
-        }
-      for (;;)
-        {
+          /* A bit-field is emitted with the bit-fields that share its bytes
+             when the list does not have an initializer for a member of
+             another alternative. For any other list it is emitted alone,
+             as a member of another type is. */
+          bool bits = IS_BITFIELD (sflds->type) && iloop &&
+            noOtherAlternative (SPEC_STRUCT (type)->fields, ilist, sflds);
+
+          if (bits)
+            sflds = bitFieldUnit (SPEC_STRUCT (type)->fields, ilist->init.deep, sflds, &iloop);
           /* a member promoted out of an anonymous struct has an offset of
              its own, so the bytes before it get no initializer */
           for ( ; written < (unsigned int) sflds->offset; written++)
             {
               printIvalPad (oBuf);
             }
-          printIval (sym, sflds->type, iloop, oBuf, 1);
-          written += getSize (sflds->type);
-          /* advance past holes to find out if there were excess initializers */
-          do
+          if (bits)
+            written += printIvalBitFields (sym, &sflds, &iloop, oBuf);
+          else
             {
+              printIval (sym, sflds->type, iloop, oBuf, 1);
+              written += getSize (sflds->type);
+              sflds = sflds->next;
               iloop = iloop ? iloop->next : NULL;
-              do
-                sflds = sflds->next;
-              while (sflds && !fieldHasIval (sflds));
             }
-          while (iloop && iloop->type == INIT_HOLE);
+          /* advance past holes to find out if there were excess initializers */
+          skipIvalHoles (&sflds, &iloop);
           /* An initializer for another member of the anonymous struct that
              the designators picked is not in excess. */
-          if (!iloop || !sflds || IS_BITFIELD (sflds->type) || (unsigned int) sflds->offset < written ||
+          if (!iloop || !sflds || (unsigned int) sflds->offset < written ||
               !noOtherAlternative (SPEC_STRUCT (type)->fields, ilist, sflds))
             break;
         }
@@ -1393,7 +1455,7 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
           unsigned int oldoffset = sflds->offset;
           initList *desigilist = NULL;
           symbol *after = NULL;
-          symbol *desig = designatedAlternative (sflds, isunion, iloop, &desigilist, &after, &kept);
+          symbol *desig = designatedAlternative (SPEC_STRUCT (type)->fields, ilist, sflds, isunion, iloop, &desigilist, &after, &kept);
 
           isunion = false;
 
@@ -1406,20 +1468,31 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
               // is an anonymous struct, its other members can have an
               // initializer as well. Each of them is emitted, unless the list
               // also has an initializer for a member of another alternative.
-              for ( ; sflds != after; sflds = sflds->next)
+              // A bit-field is emitted with the bit-fields that share its bytes.
+              while (sflds != after)
                 {
                   if (sflds == desig ||
-                      (iloop && iloop->type != INIT_HOLE && !IS_BITFIELD (sflds->type) &&
+                      (iloop && iloop->type != INIT_HOLE && fieldHasIval (sflds) &&
                        (unsigned int) sflds->offset >= written &&
                        noOtherAlternative (SPEC_STRUCT (type)->fields, ilist, sflds)))
                     {
+                      bool bits = IS_BITFIELD (sflds->type);
+
+                      if (bits)
+                        sflds = bitFieldUnit (SPEC_STRUCT (type)->fields, ilist->init.deep, sflds, &iloop);
                       for ( ; written < (unsigned int) sflds->offset; written++)
                         printIvalPad (oBuf);
+                      if (bits)
+                        {
+                          written += printIvalBitFields (sym, &sflds, &iloop, oBuf);
+                          continue;
+                        }
                       printIval (sym, sflds->type, iloop, oBuf, 1);
                       written += getSize (sflds->type);
                     }
                   if (fieldHasIval (sflds))
                     iloop = iloop ? iloop->next : NULL;
+                  sflds = sflds->next;
                 }
             }
           else if (IS_BITFIELD (sflds->type))
