@@ -1123,17 +1123,17 @@ member_declarator
    ;
 
 enum_specifier
-    : ENUM '{' enumerator_list enum_comma_opt '}'
+    : enum_keyword '{' enumerator_list enum_comma_opt '}'
         {
           $$ = newEnumType ($3, NULL);
           SPEC_SCLS(getSpec($$)) = 0;
         }
-     | ENUM enum_type_specifier '{' enumerator_list enum_comma_opt '}'
+     | enum_keyword enum_type_specifier '{' enumerator_list enum_comma_opt '}'
         {
           $$ = newEnumType ($4, $2);
           SPEC_SCLS(getSpec($$)) = 0;
         }
-     | ENUM identifier '{' enumerator_list enum_comma_opt '}'
+     | enum_keyword identifier '{' enumerator_list enum_comma_opt '}'
         {
           symbol *csym;
           sym_link *enumtype;
@@ -1161,7 +1161,7 @@ enum_specifier
               addSym (enumTab, $2, $2->name, $2->level, $2->block, false);
           $$ = copyLinkChain(enumtype);
         }
-     | ENUM identifier enum_type_specifier '{' enumerator_list enum_comma_opt '}'
+     | enum_keyword identifier enum_type_specifier '{' enumerator_list enum_comma_opt '}'
         {
           symbol *csym;
           sym_link *enumtype;
@@ -1189,7 +1189,8 @@ enum_specifier
               addSym (enumTab, $2, $2->name, $2->level, $2->block, false);
           $$ = copyLinkChain(enumtype);
         }
-   | ENUM identifier
+   /* Use ENUM precedence so the parser shifts a following '{' or ':'. */
+   | enum_keyword identifier %prec ENUM
         {
           symbol *csym;
 
@@ -1209,7 +1210,7 @@ enum_specifier
  * may not appear except in a declaration of the form "enum identifier enum-type-specifier ;"
  */
 simple_typed_enum_decl
-   : ENUM identifier enum_type_specifier ';'
+   : enum_keyword identifier enum_type_specifier ';'
         {
           symbol *csym;
 
@@ -1229,6 +1230,16 @@ simple_typed_enum_decl
               addSym (enumTab, $2, $2->name, $2->level, $2->block, false);
             }
           $$ = copyLinkChain (enumtype);
+        }
+   ;
+
+enum_keyword
+   : ENUM
+        {
+          /* Treat the enum tag and a following declarator name as identifiers
+             even if a typedef shares the name. The lexer clears ignoreTypedefType
+             on '{', and enum_type_specifier clears it on ':'. */
+          ignoreTypedefType = 1;
         }
    ;
 
@@ -1282,11 +1293,16 @@ enumerator
    ;
 
 enum_type_specifier
-   : ':' type_specifier_list_without_struct_or_union
+   : ':'
+        {
+          /* Underlying type specifiers may include typedef names. */
+          ignoreTypedefType = 0;
+        }
+     type_specifier_list_without_struct_or_union
         {
           if (!options.std_c23)
             werror (E_ENUM_TYPE_SPECIFIER_C23);
-          $$ = finalizeSpec ($2);
+          $$ = finalizeSpec ($3);
         }
    ;
 
