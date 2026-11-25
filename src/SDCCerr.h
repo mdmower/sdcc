@@ -205,7 +205,7 @@ enum {
   W_DEPRECATED_PRAGMA           = 175, /* deprecated pragma */
   E_SIZEOF_INCOMPLETE_TYPE      = 176, /* sizeof applied to an incomplete type */
   E_PREVIOUS_DEF                = 177, /* previously defined here */
-  W_SIZEOF_VOID                 = 178, /* size of void is zero */
+  W_SIZEOF_VOID                 = 178, /* size of void is taken as 1 */
   W_POSSBUG2                    = 179, /* possible bug, new format */
   W_COMPLEMENT                  = 180, /* ~bit can give unexpected results */
   E_SHADOWREGS_NO_ISR           = 181, /* shadowregs keyword following non-ISR function */

@@ -6528,11 +6528,16 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
         struct dbuf_s dbuf;
         int size = getSize (tree->right->ftype);
 
+        if (IS_VOID (tree->right->ftype))
+          {
+            werrorfl (tree->filename, tree->lineno, W_SIZEOF_VOID);
+            size = 1; /* the size of void in GNU C */
+          }
         dbuf_init (&dbuf, 128);
         dbuf_printf (&dbuf, "%d", size);
         if (IS_FUNC (tree->right->ftype))
           werrorfl (tree->filename, tree->lineno, E_SIZEOF_FUNCTION);
-        else if (!size && !IS_VOID (tree->right->ftype))
+        else if (!size)
           werrorfl (tree->filename, tree->lineno, E_SIZEOF_INCOMPLETE_TYPE);
         if (IS_BITFIELD (tree->right->ftype))
           werror (E_SIZEOF_BITFLD);
@@ -7287,11 +7292,17 @@ sizeofOp (sym_link *type)
   checkTypeSanity (type, "(sizeof)");
 
   /* get the size and convert it to character  */
+  size = getSize (type);
+  if (IS_VOID (type))
+    {
+      werror (W_SIZEOF_VOID);
+      size = 1; /* the size of void in GNU C */
+    }
   dbuf_init (&dbuf, 128);
-  dbuf_printf (&dbuf, "%d", size = getSize (type));
+  dbuf_printf (&dbuf, "%d", size);
   if (IS_FUNC (type))
     werror (E_SIZEOF_FUNCTION);
-  else if (!size && !IS_VOID (type))
+  else if (!size)
     werror (E_SIZEOF_INCOMPLETE_TYPE);
   if (IS_BITFIELD (type))
     werror (E_SIZEOF_BITFLD);

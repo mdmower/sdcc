@@ -3838,16 +3838,24 @@ value *
 valForCastAggr (ast * aexpr, sym_link * type, ast * cnst, int op)
 {
   value *val;
+  unsigned int size;
 
   if (!IS_AST_SYM_VALUE (aexpr))
     return NULL;
   if (!IS_AST_LIT_VALUE (cnst))
     return NULL;
 
+  size = getSize (type->next);
+  if (IS_VOID (type->next))
+    {
+      werror (W_SIZEOF_VOID);
+      size = 1; /* the size of void in GNU C */
+    }
+
   val = newValue ();
 
   SNPRINTF (val->name, sizeof (val->name), "(%s %c %d)",
-            AST_SYMBOL (aexpr)->rname, op, getSize (type->next) * AST_ULONG_VALUE (cnst));
+            AST_SYMBOL (aexpr)->rname, op, size * AST_ULONG_VALUE (cnst));
 
   val->type = type;
   val->etype = getSpec (val->type);
