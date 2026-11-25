@@ -665,14 +665,14 @@ a_uint find_empty_space(a_uint start, a_uint size, char *id, unsigned long *map,
                                                 if (map[i] & b)
                                                         break;
 					}
-                                        start = a + k;
+                                        start = (a & ~0x1F) + k;
 					break;
 				}
                                 i++;
                                 mask = 0xFFFFFFFF;
                                 a += 32;
 			}
-                        if (start > a)
+                        if (i < j)
                                 continue;
 
                         mask &= (1 << ((start + size) & 0x1F)) - 1;
@@ -683,9 +683,9 @@ a_uint find_empty_space(a_uint start, a_uint size, char *id, unsigned long *map,
                                                 break;
 				}
                                 start = (a & ~0x1F) + k;
+                                continue;
 			}
-                        if (start <= a)
-                                break;
+                        break;
 		}
 	}
         return start;
