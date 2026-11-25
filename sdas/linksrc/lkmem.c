@@ -677,7 +677,9 @@ int summary2(struct area * areap)
         sprintf(start, "0x%04lx", XRam.Start);
         sprintf(end,  "0x%04lx", XRam.End-1);
     }
-    sprintf(size, "%5lu", XRam.Size);
+    /*The sizes of XRam and Rom include the memory that areas left empty
+    before addresses in use, because other areas are not placed there*/
+    sprintf(size, "%5lu", XRam.Size+xram_gap);
     sprintf(max, "%5lu", xram_size<0?XRam.Max:xram_size);
     fprintf(of, format, XRam.Name, start, end, size, max);
 
@@ -692,19 +694,19 @@ int summary2(struct area * areap)
         sprintf(start, "0x%04lx", Rom.Start);
         sprintf(end,  "0x%04lx", Rom.End-1);
     }
-    sprintf(size, "%5lu", Rom.Size);
+    sprintf(size, "%5lu", Rom.Size+code_gap);
     sprintf(max, "%5lu", code_size<0?Rom.Max:code_size);
     fprintf(of, format, Rom.Name, start, end, size, max);
 
     /*Report any excess:*/
     if( ((XRam.End) > XRam.Max) ||
-        ((((int)XRam.Size+(int)Paged.Size)>xram_size)&&(xram_size>=0)) )
+        ((((int)XRam.Size+(int)xram_gap+(int)Paged.Size)>xram_size)&&(xram_size>=0)) )
     {
         sprintf(buff, "Insufficient EXTERNAL RAM memory.\n");
         REPORT_ERROR(buff, 1);
     }
     if( ((Rom.End) > Rom.Max) ||
-        (((int)Rom.Size>code_size)&&(code_size>=0)) )
+        (((int)(Rom.Size+code_gap)>code_size)&&(code_size>=0)) )
     {
         sprintf(buff, "Insufficient ROM/EPROM/FLASH memory.\n");
         REPORT_ERROR(buff, 1);
