@@ -3550,12 +3550,15 @@ valBitwise (value * lval, value * rval, int op, bool reduceType)
   val->type = computeType (lval->etype, rval->etype, RESULT_TYPE_CHAR, op);
   val->etype = getSpec (val->type);
   SPEC_SCLS (val->etype) = S_LITERAL;
-  /* Because bool literals lack SPEC_USIGN, computeType() returns signed
-     char when combining a bool with an unsigned char. Force the result
-     unsigned so values above 127 do not become negative. */
-  if (IS_CHAR (val->etype) &&
-      (IS_BOOLEAN (lval->etype) && SPEC_USIGN (rval->etype) || IS_BOOLEAN (rval->etype) && SPEC_USIGN (lval->etype)))
-    SPEC_USIGN (val->etype) = 1;
+  /* C integer promotions widen char-sized operands to int. A char result
+     type cannot hold values outside its range, such as 240 or -241 from
+     combining a signed char and an unsigned char. */
+  if (IS_CHAR (val->etype))
+    {
+      /* promote to 'signed int', cheapestVal() might reduce it again */
+      SPEC_USIGN (val->etype) = 0;
+      SPEC_NOUN (val->etype) = V_INT;
+    }
 
   switch (op)
     {
