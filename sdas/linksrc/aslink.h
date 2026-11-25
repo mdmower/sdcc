@@ -1180,6 +1180,12 @@ extern char *optsdcc_module;
 /* sdld 8015 specific */
 extern  char    idatamap[256];  /*      ' ' means unused
                                  */
+extern  a_uint  code_gap;       /*      unused code memory skipped
+                                 *      before occupied addresses
+                                 */
+extern  a_uint  xram_gap;       /*      unused external ram skipped
+                                 *      before occupied addresses
+                                 */
 /* end sdld 8051 specific */
 /* end sdld specific */
 

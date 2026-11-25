@@ -722,6 +722,22 @@ a_uint allocate_space(a_uint start, a_uint size, char *id, unsigned long *map,  
 	}
         return start;
 }
+
+/* Mark unused addresses in [start, end) as allocated and return the count. */
+static
+a_uint fill_empty_space(a_uint start, a_uint end, unsigned long *map, unsigned int map_size)
+{
+        a_uint n = 0;
+        map_size /= sizeof(*map); /* Convert from bytes to number of elements */
+
+        for (; start < end && (start >> 5) < map_size; start++) {
+                if (!(map[start >> 5] & (1UL << (start & 0x1F)))) {
+                        map[start >> 5] |= 1UL << (start & 0x1F);
+                        n++;
+		}
+	}
+        return n;
+}
 /* end sdld specific */
 
 /*)Function	void	lnksect(tap)
@@ -910,11 +926,23 @@ struct area *dseg_ap = NULL;
 a_uint dram_start = 0;
 a_uint iram_start = 0;
 
+/*Records the span [start, end) from initial placement to the end of a
+relocatable code or xdata area.*/
+struct range
+{
+        struct range *next;
+        int locIndex;
+        a_uint start;
+        a_uint end;
+};
+
 /*Modified version of the functions for packing variables in internal data memory*/
 void lnkarea2 (void)
 {
         a_uint rloc[4]={0, 0, 0, 0};
         a_uint gs_size = 0;
+        a_uint addr;
+        struct range *ranges = NULL, *rp;
         int  locIndex;
 	char temp[NCPS+2];
 	struct sym *sp;
@@ -1022,7 +1050,17 @@ void lnkarea2 (void)
 				ap->a_bset = 1;
 			}
 
+                        addr = ap->a_addr;
                         rloc[locIndex] = lnksect2(ap, locIndex);
+                        if ((locIndex == 1 || locIndex == 2) && rloc[locIndex] > addr)
+                        {
+                                rp = (struct range *) new (sizeof(struct range));
+                                rp->next = ranges;
+                                rp->locIndex = locIndex;
+                                rp->start = addr;
+                                rp->end = rloc[locIndex];
+                                ranges = rp;
+			}
 		}
 
                 if (!strcmp(ap->a_id, "BSEG_BYTES") && (ap->a_axp->a_addr >= 0x20))
@@ -1055,6 +1093,18 @@ void lnkarea2 (void)
 		}
 
 		ap = ap->a_ap;
+	}
+
+        /*Count gaps left where a part of a relocatable area skipped past
+        occupied addresses; later relocatable areas start after that area and
+        cannot reuse those gaps. Scan after all areas are placed, because an
+        area with a base address may still occupy part of a gap.*/
+        for (rp = ranges; rp; rp = rp->next)
+        {
+                if (rp->locIndex == 1)
+                        code_gap += fill_empty_space(rp->start, rp->end, codemap8051, sizeof (codemap8051));
+                else
+                        xram_gap += fill_empty_space(rp->start, rp->end, xdatamap, sizeof (xdatamap));
 	}
 
         /*Compute the size of DSEG*/
