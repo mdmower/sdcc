@@ -1275,6 +1275,44 @@ overlapsInitialized (symbol *fields, set *initialized, symbol *field)
 }
 
 /*-----------------------------------------------------------------*/
+/* overlapsUnstored - does FIELD share storage with a member ahead */
+/*   of it that createIvalStruct() does not store to?  That is a   */
+/*   member which shares storage with a designated member of       */
+/*   another alternative of a union.                               */
+/*-----------------------------------------------------------------*/
+static bool
+overlapsUnstored (symbol *fields, set *initialized, symbol *field)
+{
+  symbol *f;
+
+  for (f = fields; f != field; f = f->next)
+    if (fieldStartBit (f) < fieldEndBit (field) && fieldStartBit (field) < fieldEndBit (f) &&
+        !isinSet (initialized, f) && overlapsInitialized (fields, initialized, f))
+      return true;
+  return false;
+}
+
+/*-----------------------------------------------------------------*/
+/* laterAlternative - is FIELD, one of the members FIELDS of a     */
+/*   union, in another alternative of that union than the first?   */
+/*   A later alternative of an anonymous union that is in the      */
+/*   first alternative does not count.                             */
+/*-----------------------------------------------------------------*/
+static bool
+laterAlternative (symbol *fields, symbol *field)
+{
+  int depth = 0;                /* anonymous structs and unions entered minus the ones exited */
+
+  for (; fields != field; fields = fields->next)
+    {
+      if (fields->anonaltstart && !depth)
+        return true;
+      depth += fields->anonopen - fields->anonclose;
+    }
+  return field->anonaltstart && !depth;
+}
+
+/*-----------------------------------------------------------------*/
 /* findStructField - find a specific field in a struct definition  */
 /*-----------------------------------------------------------------*/
 static symbol *
@@ -1548,7 +1586,9 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
               else if (fieldEndBit (f) > covered)
                 covered = fieldEndBit (f);
             }
-          for (runend = run; runend && runend->anonunionalias; runend = runend->next)
+          /* a member that starts ahead of the row is in an alternative of a
+             union around this one, and is the first of another row */
+          for (runend = run; runend && runend->anonunionalias && fieldStartBit (runend) >= unionstart; runend = runend->next)
             if (isinSet (initialized_fields, runend))
               designated = true;
 
@@ -1563,7 +1603,12 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
             {
               if (IS_BITFIELD (f->type) && SPEC_BUNNAMED (f->etype))
                 continue;
-              if (fieldEndBit (f) <= covered)
+              /* The storage up to COVERED gets a store, except that of a
+                 member which is left out for a designated member of another
+                 alternative. The members of the designated alternative that
+                 are in that storage need a store of their own. */
+              if (fieldEndBit (f) <= covered &&
+                  !overlapsUnstored (SPEC_STRUCT (type)->fields, initialized_fields, f))
                 continue;
               /* Storage an explicit designator initialized is never zeroed
                  over, wherever in the object that designator was. It cannot
@@ -1577,7 +1622,8 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
               lAst = newNode (PTR_OP, newNode ('&', sym, NULL), newAst_VALUE (symbolVal (f)));
               lAst = decorateType (resolveSymbols (lAst), RESULT_TYPE_NONE, true);
               rast = decorateType (resolveSymbols (createIval (lAst, f->type, NULL, rast, rootValue, 1)), RESULT_TYPE_NONE, true);
-              covered = fieldEndBit (f);
+              if (fieldEndBit (f) > covered)
+                covered = fieldEndBit (f);
             }
           run = runend;
         }
@@ -1586,7 +1632,7 @@ createIvalStruct (ast *sym, sym_link *type, initList *ilist, ast *rootValue)
   /* The other members of a union's first alternative take the initializers
      without a designator below, or are zeroed. For another alternative,
      the zero fill above completes the initialization. */
-  if (uniondesig && (unionsingle || uniondesig->anonunionalias))
+  if (uniondesig && (unionsingle || laterAlternative (SPEC_STRUCT (type)->fields, uniondesig)))
     goto release;
 
   // Handle the rest and fill in the gaps.
