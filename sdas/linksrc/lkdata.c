@@ -608,6 +608,12 @@ struct	lbfile	*lbfhead;	/*	pointer to the first
 				 */
 /* sdld 8051 specific */
 char idatamap[256];
+a_uint  code_gap;       /*      code memory that areas left empty
+                         *      before addresses in use
+                         */
+a_uint  xram_gap;       /*      external ram that areas left empty
+                         *      before addresses in use
+                         */
 /* end sdld 8051 specific */
 
 /*
