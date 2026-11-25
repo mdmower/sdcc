@@ -2431,18 +2431,23 @@ geniCodeSubtract (operand * left, operand * right, RESULT_TYPE resultType)
   /* if left is an array or pointer */
   if (IS_PTR (ltype) || IS_ARRAY (ltype))
     {
-      if (!getSize (ltype->next))
+      unsigned int nBytes = getSize (ltype->next);
+
+      if (!nBytes)
         {
           if (!IS_VOID (ltype->next))
             werror (E_UNKNOWN_SIZE, IS_SYMOP (left) ? OP_SYMBOL (left)->name : "<no name>");
           else
-            werror (W_SIZEOF_VOID);
+            {
+              werror (W_SIZEOF_VOID);
+              nBytes = 1; /* GNU C treats void as size 1 */
+            }
         }
 
       isarray = left->isaddr;
       
       right = geniCodeMultiply (right,
-                                operandFromLit (getSize (ltype->next)),
+                                operandFromLit (nBytes),
                                 (getArraySizePtr (left) >= INTSIZE) ? RESULT_TYPE_INT : RESULT_TYPE_CHAR);
       resType = copyLinkChain (IS_ARRAY (ltype) ? ltype->next : ltype);
       if (IS_SPEC (resType->next))
@@ -2476,7 +2481,7 @@ geniCodeAdd (operand *left, operand *right, RESULT_TYPE resultType, int lvl)
 {
   iCode *ic;
   sym_link *resType;
-  unsigned int nBytes;
+  unsigned int nBytes = 0;
   operand *size;
   int isarray = 0;
   bool indexUnsigned;
@@ -2516,7 +2521,10 @@ geniCodeAdd (operand *left, operand *right, RESULT_TYPE resultType, int lvl)
           if (!IS_VOID (ltype->next))
             werror (E_UNKNOWN_SIZE, IS_SYMOP (left) ? OP_SYMBOL (left)->name : "<no name>");
           else
-            werror (W_SIZEOF_VOID);
+            {
+              werror (W_SIZEOF_VOID);
+              nBytes = 1; /* GNU C treats void as size 1 */
+            }
         }
       // there is no need to multiply with 1
       if (nBytes != 1)
@@ -2573,7 +2581,7 @@ geniCodeAdd (operand *left, operand *right, RESULT_TYPE resultType, int lvl)
     {
       value *scaledRight = valFromType (rtype);
       if (IS_PTR (ltype))
-        scaledRight = valMult (scaledRight, valueFromLit (getSize (ltype->next)), true);
+        scaledRight = valMult (scaledRight, valueFromLit (nBytes), true);
       return operandFromValue (valPlus (valFromType (ltype), scaledRight, true), false);
     }
 
@@ -2824,7 +2832,10 @@ geniCodePostInc (operand * op)
       if (!IS_VOID (rvtype->next))
         werror (E_UNKNOWN_SIZE, IS_SYMOP (rv) ? OP_SYMBOL (rv)->name : "<no name>");
       else
-        werror (W_SIZEOF_VOID);
+        {
+          werror (W_SIZEOF_VOID);
+          size = 1; /* GNU C treats void as size 1 */
+        }
     }
   recordPointerCheck (srcOp, NULL, POINTER_ARITHMETIC);
 
@@ -2872,7 +2883,10 @@ geniCodePreInc (operand * op, bool lvalue)
       if (!IS_VOID (roptype->next))
         werror (E_UNKNOWN_SIZE, IS_SYMOP (rop) ? OP_SYMBOL (rop)->name : "<no name>");
       else
-        werror (W_SIZEOF_VOID);
+        {
+          werror (W_SIZEOF_VOID);
+          size = 1; /* GNU C treats void as size 1 */
+        }
     }
   recordPointerCheck (rop, NULL, POINTER_ARITHMETIC);
 
@@ -2937,7 +2951,10 @@ geniCodePostDec (operand * op)
       if (!IS_VOID (rvtype->next))
         werror (E_UNKNOWN_SIZE, IS_SYMOP (rv) ? OP_SYMBOL (rv)->name : "<no name>");
       else
-        werror (W_SIZEOF_VOID);
+        {
+          werror (W_SIZEOF_VOID);
+          size = 1; /* GNU C treats void as size 1 */
+        }
     }
   recordPointerCheck (srcOp, NULL, POINTER_ARITHMETIC);
 
@@ -2985,7 +3002,10 @@ geniCodePreDec (operand * op, bool lvalue)
       if (!IS_VOID (roptype->next))
         werror (E_UNKNOWN_SIZE, IS_SYMOP (rop) ? OP_SYMBOL (rop)->name : "<no name>");
       else
-        werror (W_SIZEOF_VOID);
+        {
+          werror (W_SIZEOF_VOID);
+          size = 1; /* GNU C treats void as size 1 */
+        }
     }
   recordPointerCheck (rop, NULL, POINTER_ARITHMETIC);
 
