@@ -418,7 +418,7 @@ struct
   { E_PREVIOUS_DEF, ERROR_LEVEL_ERROR,
      "previously defined here", 0 },
   { W_SIZEOF_VOID, ERROR_LEVEL_WARNING,
-     "size of void is zero", 0 },
+     "size of void is taken as 1", 0 },
   { W_POSSBUG2, ERROR_LEVEL_WARNING,
      "possible code generation error at %s line %d,\n"
      " please report problem and send source code at sdcc-user list on sourceforge.net"},
