@@ -707,7 +707,22 @@ resolveSymbols (ast *tree)
   /* do only for leafs */
   if (IS_AST_VALUE (tree) && tree->opval.val->sym && !tree->opval.val->sym->implicit)
     {
-      symbol *csym = findSymWithLevel (SymbolTab, tree->opval.val->sym);
+      symbol *csym = tree->opval.val->sym;
+
+      /* The symbol of an object that a block declares extern is here from an earlier
+         call. It has the level and block of its declaration, and a search with those
+         can find another symbol. */
+      if (!IS_BLOCK_EXTERN (csym))
+        csym = findSymWithLevel (SymbolTab, csym);
+
+      /* The declarations of an object with extern in blocks and its declaration at file
+         scope declare one object. All expressions of a function use one symbol for it,
+         because the optimizer treats operands with different symbols as different objects. */
+      if (csym && IS_BLOCK_EXTERN (csym))
+        {
+          csym->isref = 1;
+          csym = findSymWithLinkage (csym);
+        }
 
       /* if found in the symbol table & they are not the same */
       if (csym && tree->opval.val->sym != csym)
