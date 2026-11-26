@@ -1,8 +1,9 @@
 /* bitwise-promotion.c
    The integer promotions of the operands of the bitwise operators &, |,
    and ^. SDCC gives the type signed char or unsigned char to a constant
-   from -128 to 255 that an operator or a cast computes. The bitwise
-   operators compute the result of two such constants in int.
+   from -128 to 255 that an operator or a cast computes. The result of
+   two such constants, and of such a constant and an 8-bit object, is the
+   result for the operands as int.
  */
 
 #include <testfwk.h>
@@ -138,4 +139,117 @@ testContext (void)
   ASSERT (sizeof ((signed char)-1 & (unsigned char)240) == sizeof (int));
   ASSERT (sizeof ((unsigned char)1 | (unsigned char)2) == sizeof (int));
   ASSERT (sizeof ((signed char)1 ^ (signed char)2) == sizeof (int));
+}
+
+volatile signed char sm1 = -1;
+volatile signed char s5 = 5;
+volatile unsigned char u240 = 240;
+
+static int
+retAnd (void)
+{
+  return sm1 & (30 * 8);
+}
+
+static int
+retXor (void)
+{
+  return u240 ^ -1;
+}
+
+static int
+pass (int a)
+{
+  return a;
+}
+
+/* A signed char object and an unsigned char constant above 127 */
+void
+testSignedObject (void)
+{
+  long l;
+  unsigned char d;
+
+  ASSERT ((sm1 & (30 * 8)) == 240);
+  ASSERT ((sm1 & (unsigned char)240) == 240);
+  ASSERT ((sm1 & (1 << 7)) == 128);
+  ASSERT ((sm1 & (30 * 8)) > 0);
+  ASSERT (((sm1 & (30 * 8)) >> 4) == 15);
+  ASSERT (retAnd () == 240);
+  ASSERT (pass (sm1 & (30 * 8)) == 240);
+  l = sm1 & (30 * 8);
+  ASSERT (l == 240);
+
+  ASSERT ((sm1 ^ 240) == -241);
+  ASSERT ((sm1 ^ (30 * 8)) == -241);
+  ASSERT ((s5 ^ 0x80) > 0);
+
+  ASSERT ((s5 | 240) == 245);
+  ASSERT ((s5 | (30 * 8)) == 245);
+  ASSERT ((s5 | (unsigned char)240) == 245);
+  ASSERT ((sm1 | 240) == -1);
+  ASSERT ((s5 | 0x40 | 0x80) == 197);
+
+  /* the result in 8 bits */
+  d = sm1 & (30 * 8);
+  ASSERT (d == 240);
+  d = s5 | 240;
+  ASSERT (d == 245);
+  d = sm1 ^ 240;
+  ASSERT (d == 15);
+
+  /* constants that have the same value in both char types */
+  ASSERT ((sm1 & (10 * 10)) == 100);
+  ASSERT ((s5 | 0x40) == 69);
+  ASSERT ((sm1 ^ 15) == -16);
+  ASSERT ((sm1 | -16) == -1);
+}
+
+/* An unsigned char object and a negative signed char constant */
+void
+testUnsignedObject (void)
+{
+  long l;
+  unsigned char d;
+
+  ASSERT ((u240 ^ -1) == -241);
+  ASSERT ((u240 ^ (1 - 2)) == -241);
+  ASSERT ((u240 ^ (signed char)-1) == -241);
+  ASSERT ((u240 ^ -1) < 0);
+  ASSERT (((u240 ^ -1) + 1) == -240);
+  ASSERT (retXor () == -241);
+  l = u240 ^ -1;
+  ASSERT (l == -241);
+
+  ASSERT ((u240 | -16) == -16);
+  ASSERT ((u240 | (signed char)-128) == -16);
+  ASSERT (pass (u240 | -16) == -16);
+
+  ASSERT ((u240 & -16) == 240);
+  ASSERT ((u240 & (signed char)-128) == 128);
+
+  /* the result in 8 bits */
+  d = u240 ^ -1;
+  ASSERT (d == 15);
+  d = u240 | -16;
+  ASSERT (d == 240);
+
+  /* constants that have the same value in both char types */
+  ASSERT ((u240 | (signed char)5) == 245);
+  ASSERT ((u240 ^ (signed char)0x7f) == 143);
+  ASSERT ((u240 ^ 255) == 15);
+  ASSERT ((u240 | 15) == 255);
+}
+
+volatile _Bool b1 = 1;
+
+/* A bool object and an unsigned char constant above 127 */
+void
+testBoolObject (void)
+{
+  ASSERT ((b1 | (30 * 8)) == 241);
+  ASSERT ((b1 | (unsigned char)240) == 241);
+  ASSERT ((b1 ^ (30 * 8)) == 241);
+  ASSERT ((b1 | -16) == -15);
+  ASSERT ((b1 ^ -1) == -2);
 }
