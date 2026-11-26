@@ -4288,6 +4288,37 @@ isIncompleteAggregateType (sym_link *type)
 }
 
 /*--------------------------------------------------------------------*/
+/* syncLitSignedness - if the right operand of a bitwise operator is  */
+/* a literal and has the same size with left, then sync their         */
+/* signedness to avoid unnecessary cast                               */
+/*--------------------------------------------------------------------*/
+static void
+syncLitSignedness (ast *tree, RESULT_TYPE resultType)
+{
+  if (!IS_LITERAL (RTYPE (tree)) || getSize (RTYPE (tree)) != getSize (LTYPE (tree)))
+    return;
+
+  /* A char literal below 0 or above 127 has another value with the other
+     signedness, and the integer promotions keep the difference. Where the
+     result is not a char, a bool, or a condition, such a literal keeps its
+     signedness, and computeType() gives a type that can hold the result.
+     '&' with an unsigned char is the exception, because its result is from
+     0 to 255 for both values of the literal. */
+  if ((IS_CHAR (LTYPE (tree)) || IS_BOOL (LTYPE (tree)) || IS_BIT (LTYPE (tree))) && IS_CHAR (RTYPE (tree)) &&
+      SPEC_USIGN (LTYPE (tree)) != SPEC_USIGN (RTYPE (tree)) &&
+      resultType != RESULT_TYPE_CHAR && resultType != RESULT_TYPE_BOOL && resultType != RESULT_TYPE_IFX &&
+      !(tree->opval.op == '&' && SPEC_USIGN (LTYPE (tree))))
+    {
+      double litval = floatFromVal (valFromType (RETYPE (tree)));
+
+      if (litval < 0 || litval > 127)
+        return;
+    }
+
+  SPEC_USIGN (RTYPE (tree)) = SPEC_USIGN (LTYPE (tree));
+}
+
+/*--------------------------------------------------------------------*/
 /* decorateType - compute type for this tree, also does type checking.*/
 /* This is done bottom up, since type has to flow upwards.            */
 /* resultType flows top-down and forces e.g. char-arithmetic, if the  */
@@ -4764,8 +4795,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
 
           /* if right is a literal and has the same size with left,
              then also sync their signedness to avoid unnecessary cast */
-          if (IS_LITERAL (RTYPE (tree)) && getSize (RTYPE (tree)) == getSize (LTYPE (tree)))
-            SPEC_USIGN (RTYPE (tree)) = SPEC_USIGN (LTYPE (tree));
+          syncLitSignedness (tree, resultType);
 
           TRVAL (tree) = LRVAL (tree) = RRVAL (tree) = 1;
 
@@ -5020,8 +5050,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
 
       /* if right is a literal and has the same size with left,
          then also sync their signedness to avoid unnecessary cast */
-      if (IS_LITERAL (RTYPE (tree)) && getSize (RTYPE (tree)) == getSize (LTYPE (tree)))
-        SPEC_USIGN (RTYPE (tree)) = SPEC_USIGN (LTYPE (tree));
+      syncLitSignedness (tree, resultType);
 
       TRVAL (tree) = LRVAL (tree) = RRVAL (tree) = 1;
 
