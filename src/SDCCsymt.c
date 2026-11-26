@@ -336,6 +336,33 @@ findSymWithBlock (bucket ** stab, symbol * sym, int block, long level)
   return (bp ? bp->sym : (void *) NULL);
 }
 
+/*-----------------------------------------------------------------*/
+/* findSymWithLinkage - finds the canonical symbol for a           */
+/*                      block-scope extern object                  */
+/*-----------------------------------------------------------------*/
+symbol *
+findSymWithLinkage (symbol *sym)
+{
+  bucket *bp;
+
+  /* Prefer the file-scope object declaration if present; otherwise keep
+     the earliest block-scope extern declaration in this function
+     (addSym() prepends to the bucket, so the last match is the first). */
+  for (bp = SymbolTab[hashKey (sym->name)]; bp; bp = bp->next)
+    {
+      symbol *csym = bp->sym;
+
+      if (strcmp (bp->name, sym->name) != 0 || IS_FUNC (csym->type))
+        continue;
+      if (bp->level && IS_EXTERN (csym->etype))
+        sym = csym;
+      else if (!bp->level && !IS_TYPEDEF (csym->etype) && !IS_LITERAL (csym->etype))
+        return csym;
+    }
+
+  return sym;
+}
+
 /*------------------------------------------------------------------*/
 /* newSymbol () - returns a new pointer to a symbol                 */
 /*------------------------------------------------------------------*/
@@ -1652,7 +1679,19 @@ addSymChain (symbol **symHead)
               werrorfl (csym->fileDef, csym->lineDef, E_PREVIOUS_DEF);
             }
           else // No previous declaration at file-scope.
-            addSym (SymbolTabE, sym, sym->name, sym->level, sym->block, false);
+            {
+              addSym (SymbolTabE, sym, sym->name, sym->level, sym->block, false);
+
+              /* Expressions in this block resolve to csym, so propagate a known
+                 array length from sym when csym has an incomplete array type. */
+              csym = findSymWithLinkage (sym);
+              if (IS_ARRAY (csym->type) && IS_ARRAY (sym->type) &&
+                DCL_ARRAY_LENGTH_TYPE (csym->type) == ARRAY_LENGTH_UNKNOWN && DCL_ARRAY_LENGTH_TYPE (sym->type) == ARRAY_LENGTH_KNOWN_CONST)
+                {
+                  DCL_ELEM (csym->type) = DCL_ELEM (sym->type);
+                  DCL_ARRAY_LENGTH_TYPE (csym->type) = ARRAY_LENGTH_KNOWN_CONST;
+                }
+            }
           sym->level = saveLevel;
         }
       else if (!sym->level) // File-scope object. Check if it was declared at block scope before.

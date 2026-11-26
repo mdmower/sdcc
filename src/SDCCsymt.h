@@ -644,6 +644,8 @@ extern sym_link *validateLink (sym_link * l,
 
 /* symbol check macros */
 #define IS_AUTO(x)       (x->level && !IS_STATIC(x->etype) && !IS_EXTERN(x->etype))
+/* Matches a block-scope extern object symbol, excluding functions. */
+#define IS_BLOCK_EXTERN(x) (x->level && IS_EXTERN(x->etype) && !IS_FUNC(x->type))
 
 /* forward declaration for the global vars */
 extern bucket *SymbolTab[];
@@ -790,6 +792,7 @@ void deleteSym (bucket **, void *sym, const char *sname);
 void *findSym (bucket **, void *sym, const char *sname);
 void *findSymWithLevel (bucket **, struct symbol *sym);
 void *findSymWithBlock (bucket **, struct symbol *sym, int, long);
+symbol *findSymWithLinkage (symbol *sym);
 void changePointer (sym_link * p);
 void checkTypeSanity (sym_link * etype, const char *name);
 void checkQualifiers (symbol *sym, sym_link *type, bool check_vla_unspec, bool decay);

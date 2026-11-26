@@ -735,7 +735,17 @@ resolveSymbols (ast *tree)
   if (IS_AST_VALUE (tree) && tree->opval.val->sym && !tree->opval.val->sym->implicit)
     {
       symbol *sym = tree->opval.val->sym;
-      symbol *csym = sym->inlineStatic ? sym->inlineStatic : findSymWithLevel (SymbolTab, sym);
+      symbol *csym;
+
+      /* Keep a block-scope extern symbol resolved in an earlier pass; looking
+         it up again with its declaration's level and block could match a
+         different symbol. */
+      if (sym->inlineStatic)
+        csym = sym->inlineStatic;
+      else if (IS_BLOCK_EXTERN (sym))
+        csym = sym;
+      else
+        csym = findSymWithLevel (SymbolTab, sym);
 
       if (csym && csym->inlineStatic && csym != csym->inlineStatic)
         {
@@ -745,6 +755,15 @@ resolveSymbols (ast *tree)
         }
       else if (sym->inlineStatic && sym != csym)
         csym->allocreq = 1;
+
+      /* Redirect block-scope extern references to one canonical symbol so
+         the optimizer sees one object; mark the block declaration
+         referenced first so it does not trigger W_NO_REFERENCE. */
+      if (csym && IS_BLOCK_EXTERN (csym))
+        {
+          csym->isref = 1;
+          csym = findSymWithLinkage (csym);
+        }
 
       /* if found in the symbol table & they are not the same */
       if (csym && tree->opval.val->sym != csym)
