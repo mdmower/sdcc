@@ -2289,6 +2289,16 @@ packRegsForAssign (iCode * ic, eBBlock * ebp)
               break;
             }
 
+          /* Pointers can point to global symbols and to symbols whose
+             address is taken. The assignment to such a symbol stays
+             after pointer accesses. */
+          if ((POINTER_SET (dic) || POINTER_GET (dic)) &&
+              (isOperandGlobal (IC_RESULT (ic)) || OP_SYMBOL (IC_RESULT (ic))->addrtaken))
+            {
+              dic = NULL;
+              break;
+            }
+
           if (crossedCall)
             {
               dic = NULL;
