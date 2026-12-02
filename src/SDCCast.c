@@ -4492,6 +4492,12 @@ syncLitSignedness (ast *tree, RESULT_TYPE resultType)
         return;
     }
 
+  /* At int size or larger, usual arithmetic conversions convert a signed
+     left operand to unsigned. Leave an unsigned literal unsigned so
+     computeType() gives the expression an unsigned type. */
+  if (getSize (RTYPE (tree)) >= INTSIZE && SPEC_USIGN (RTYPE (tree)))
+    return;
+
   SPEC_USIGN (RTYPE (tree)) = SPEC_USIGN (LTYPE (tree));
 }
 
