@@ -2289,6 +2289,15 @@ packRegsForAssign (iCode * ic, eBBlock * ebp)
               break;
             }
 
+          /* Do not pack across a pointer access that may alias
+             the destination symbol. */
+          if ((POINTER_SET (dic) || POINTER_GET (dic)) &&
+              (isOperandGlobal (IC_RESULT (ic)) || OP_SYMBOL (IC_RESULT (ic))->addrtaken))
+            {
+              dic = NULL;
+              break;
+            }
+
           if (crossedCall)
             {
               dic = NULL;
