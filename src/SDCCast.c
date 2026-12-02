@@ -4481,7 +4481,7 @@ syncLitSignedness (ast *tree, RESULT_TYPE resultType)
      bool, and condition results are also exempt (the low byte suffices
      for char results and for '&' and '|' in bool or condition contexts,
      though not for '^' when only the upper bits are nonzero). */
-  if ((IS_CHAR (LTYPE (tree)) || IS_BOOL (LTYPE (tree)) || IS_BIT (LTYPE (tree))) && IS_CHAR (RTYPE (tree)) &&
+  if ((IS_CHAR (LTYPE (tree)) || IS_BOOL (LTYPE (tree)) || IS_BITVAR (LTYPE (tree))) && IS_CHAR (RTYPE (tree)) &&
       SPEC_USIGN (LTYPE (tree)) != SPEC_USIGN (RTYPE (tree)) &&
       resultType != RESULT_TYPE_CHAR && resultType != RESULT_TYPE_BOOL && resultType != RESULT_TYPE_IFX &&
       !(tree->opval.op == '&' && SPEC_USIGN (LTYPE (tree))))
