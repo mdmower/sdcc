@@ -1197,8 +1197,8 @@ const uint16_t *utf_16_from_utf_32 (size_t *utf_16_len, const uint32_t *utf_32, 
         }
 
       // Code point in supplementary plane.
-      wassert (codepoint >= 0x100000 && codepoint <= 0x10ffff);
-      codepoint -= 0x100000;
+      wassert (codepoint >= 0x10000 && codepoint <= 0x10ffff);
+      codepoint -= 0x10000;
 
       utf_16[(*utf_16_len)++] = ((codepoint >> 10) & 0x3ff) + 0xd800;
       utf_16[(*utf_16_len)++] = (codepoint & 0x3ff) + 0xdc00;
