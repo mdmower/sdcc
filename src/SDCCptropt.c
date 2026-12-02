@@ -386,6 +386,9 @@ ptrPseudoSymSafe (symbol * sym, iCode * dic)
                   /* Pointer must have no memory space in common */
                   if (ptrsym2DclType == ptrsymDclType || ptrsym2DclType == GPOINTER || ptrsymDclType == GPOINTER)
                     return 0;
+                  /* __near is a subspace of __idata (at least for mcs51) */
+                  if (ptrsym2DclType == IPOINTER && ptrsymDclType == POINTER)
+                    return 0;
                 }
             }
           else if (IC_RESULT (ic))
