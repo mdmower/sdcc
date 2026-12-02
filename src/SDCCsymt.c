@@ -2890,6 +2890,45 @@ computeTypeOr (sym_link *etype1, sym_link *etype2, sym_link *reType)
 }
 
 /*------------------------------------------------------------------*/
+/* computeTypeOrBitfield - computes the resultant type from a       */
+/*                         bit-field of at most 8 bits and a char   */
+/*------------------------------------------------------------------*/
+static sym_link *
+computeTypeOrBitfield (sym_link *etype1, sym_link *etype2, sym_link *reType)
+{
+  sym_link *etypes[2] = {etype1, etype2};
+  bool neg = false;             /* an operand can be below 0 */
+  bool big = false;             /* an operand can be above 127 */
+
+  for (int i = 0; i < 2; i++)
+    {
+      if (IS_LITERAL (etypes[i]))
+        {
+          double litval = floatFromVal (valFromType (etypes[i]));
+
+          neg |= litval < 0;
+          big |= litval > 127;
+        }
+      else if (SPEC_USIGN (etypes[i]))
+        big |= bitsForType (etypes[i]) >= 8;
+      else
+        neg = true;
+    }
+
+  /* An unsigned char holds the result when no operand is below 0, and
+     a signed char holds it when no operand is above 127. */
+  if (neg && big)
+    {
+      /* promote to int */
+      SPEC_USIGN (reType) = 0;
+      SPEC_NOUN (reType) = V_INT;
+    }
+  else
+    SPEC_USIGN (reType) = !neg;
+  return reType;
+}
+
+/*------------------------------------------------------------------*/
 /* gatherPtrTypeQual - add all type qualifiers from type pointed to */
 /*                     by "from" to type pointed to by "to"         */
 /*------------------------------------------------------------------*/
@@ -3183,6 +3222,7 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
             case ':':
               if (!IS_BITFIELD (etype1) && !IS_BITFIELD (etype2))
                 return computeTypeOr (etype1, etype2, reType);
+              return computeTypeOrBitfield (etype1, etype2, reType);
             case '&':
             case BITWISEAND:
               if (SPEC_USIGN (etype1) != SPEC_USIGN (etype2))

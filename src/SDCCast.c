@@ -4440,7 +4440,7 @@ syncLitSignedness (ast *tree, RESULT_TYPE resultType)
      signedness, and computeType() gives a type that can hold the result.
      '&' with an unsigned char is the exception, because its result is from
      0 to 255 for both values of the literal. */
-  if ((IS_CHAR (LTYPE (tree)) || IS_BOOL (LTYPE (tree)) || IS_BIT (LTYPE (tree))) && IS_CHAR (RTYPE (tree)) &&
+  if ((IS_CHAR (LTYPE (tree)) || IS_BOOL (LTYPE (tree)) || IS_BITVAR (LTYPE (tree))) && IS_CHAR (RTYPE (tree)) &&
       SPEC_USIGN (LTYPE (tree)) != SPEC_USIGN (RTYPE (tree)) &&
       resultType != RESULT_TYPE_CHAR && resultType != RESULT_TYPE_BOOL && resultType != RESULT_TYPE_IFX &&
       !(tree->opval.op == '&' && SPEC_USIGN (LTYPE (tree))))
