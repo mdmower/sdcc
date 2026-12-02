@@ -605,6 +605,10 @@ DEFSETFUNC (ifFromGlobalAliasableByPtr)
     return 1;
   else if (cdp->fromGlobal & (1 << decl))
     return 1;
+  else if (decl == IPOINTER && (cdp->fromGlobal & (1 << POINTER)))  // __near is a subspace of __idata (at least for mcs51)
+    return 1;
+  else if (decl == FPOINTER && (cdp->fromGlobal & (1 << PPOINTER))) // __pdata is a subspace of __far (at least for mcs51)
+    return 1;
   else
     return 0;
 }
@@ -634,7 +638,9 @@ DEFSETFUNC (ifDefGlobalAliasableByPtr)
   if (decl == GPOINTER)
     return 1;
   map = SPEC_OCLS (getSpec (operandType (cdp->sym)));
-  return (map->ptrType == decl);
+  return (map->ptrType == decl ||
+    (decl == IPOINTER && map->ptrType == POINTER) ||  // __near is a subspace of __idata (at least for mcs51)
+    (decl == FPOINTER && map->ptrType == PPOINTER));  // __pdata is a subspace of __far (at least for mcs51)
 }
 
 /*-------------------------------------------------------------------*/
