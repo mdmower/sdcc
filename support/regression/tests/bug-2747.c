@@ -4,7 +4,6 @@
 
 #include <testfwk.h>
 
-#if 0
 struct {
  unsigned char ep_0_out_buf[2][8];
 } ep_buffers;
@@ -14,9 +13,8 @@ struct ep0 {
 };
 
 struct ep0 ep0_buf = { ep_buffers.ep_0_out_buf[0] };
-#endif
 
 void testBug(void)
 {
-  ASSERT(1);
+  ASSERT(ep0_buf.out == &ep_buffers.ep_0_out_buf[0][0]);
 }

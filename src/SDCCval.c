@@ -3972,6 +3972,8 @@ valForArray (ast * arrExpr)
         }
       else
         return NULL;
+      if (!lval)
+        return NULL;
     }
   else if (!IS_AST_SYM_VALUE (arrExpr->left))
     return NULL;
@@ -4066,6 +4068,8 @@ valForStructElem (ast * structT, ast * elemT)
             lval = valForStructElem (structT->left, structT->right);
         }
       else
+        return NULL;
+      if (!lval && !IS_AST_SYM_VALUE (sast))
         return NULL;
     }
 
