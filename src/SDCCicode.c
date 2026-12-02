@@ -4302,8 +4302,10 @@ exit:
 int
 geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 {
-  int min, max, cnt = 1;
-  int i, t;
+  /* The case values are int. These are long long, so that */
+  /* the arithmetic on them does not overflow.             */
+  long long min, max, i, t;
+  int cnt = 1;
   value *vch, *maxVal;
   iCode *ic;
   symbol *falseLabel, *caseLabel;
@@ -4335,8 +4337,6 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
   max = (int) ulFromVal (vch);
   maxVal = vch;
 
-  if (max-min < 0)
-    return 0;
   /* Exit if the range is too large to handle with a jump table. */
   if (1 + max - min > port->jumptableCost.maxCount)
     return 0;
@@ -4387,7 +4387,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
     }
 
   /* Compute the total size cost of a jump table. */
-  sizeofJumpTable = (1 + max - min) * port->jumptableCost.sizeofElement
+  sizeofJumpTable = (int) (1 + max - min) * port->jumptableCost.sizeofElement
     + port->jumptableCost.sizeofDispatch + sizeofMinCost + sizeofMaxCost;
 
   /* Compute the total size cost of a match & jump sequence */
@@ -4437,7 +4437,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
         {
           dbuf_init (&dbuf, 128);
           /* Explicit case: make a new label for it. */
-          dbuf_printf (&dbuf, "_case_%d_%d%s", tree->values.switchVals.swNum, i,
+          dbuf_printf (&dbuf, "_case_%d_%d%s", tree->values.switchVals.swNum, (int) i,
                        tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
           caseLabel = newiTempLabel (dbuf_c_str (&dbuf));
           addSet (&labels, caseLabel);
