@@ -4457,6 +4457,12 @@ syncLitSignedness (ast *tree, RESULT_TYPE resultType)
         return;
     }
 
+  /* The usual arithmetic conversions convert a signed operand of int size
+     or larger to the unsigned type of that size, so an unsigned literal
+     stays unsigned, and computeType() gives an unsigned result. */
+  if (getSize (RTYPE (tree)) >= INTSIZE && SPEC_USIGN (RTYPE (tree)))
+    return;
+
   SPEC_USIGN (RTYPE (tree)) = SPEC_USIGN (LTYPE (tree));
 }
 
