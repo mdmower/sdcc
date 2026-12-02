@@ -541,6 +541,149 @@ initValPointer (ast *expr)
 }
 
 /*-----------------------------------------------------------------*/
+/* addrConstBase - returns the object or the constant address that */
+/*                 an address constant is computed from, and adds  */
+/*                 the distance from it in bytes to *offset. With  */
+/*                 lvalue, expr is the object at the address       */
+/*-----------------------------------------------------------------*/
+static ast *
+addrConstBase (ast *expr, bool lvalue, long *offset)
+{
+  ast *base;
+  symbol *member;
+  long count, size;
+
+  if (!expr || !expr->ftype)
+    return NULL;
+
+  /* an array is an object, and its value is the address of its first
+     element. The sum of an array and an integer has the type of the array */
+  if (IS_ARRAY (expr->ftype) && !(IS_AST_OP (expr) && (expr->opval.op == '+' || expr->opval.op == '-')))
+    lvalue = true;
+
+  /* an integer constant that was cast to a pointer */
+  if (IS_AST_LIT_VALUE (expr))
+    return (!lvalue && IS_PTR (expr->ftype)) ? expr : NULL;
+
+  /* an object with static storage duration */
+  if (IS_AST_SYM_VALUE (expr))
+    {
+      if (!lvalue || IS_FUNC (expr->ftype) ||
+          (AST_SYMBOL (expr)->level && !IS_STATIC (expr->etype) && !IS_EXTERN (expr->etype)))
+        return NULL;
+      return expr;
+    }
+
+  if (!IS_AST_OP (expr))
+    return NULL;
+
+  switch (expr->opval.op)
+    {
+    case '&':
+      if (lvalue || expr->right)
+        return NULL;
+      return addrConstBase (expr->left, true, offset);
+
+    case '*':
+      if (!lvalue || expr->right)
+        return NULL;
+      return addrConstBase (expr->left, false, offset);
+
+    case CAST:
+      if (lvalue || !IS_PTR (expr->ftype) || !(IS_PTR (expr->right->ftype) || IS_ARRAY (expr->right->ftype)))
+        return NULL;
+      return addrConstBase (expr->right, false, offset);
+
+    case '+':
+    case '-':
+    case '[':
+      /* a pointer and an integer constant */
+      if (lvalue != (expr->opval.op == '[') || !expr->right ||
+          !IS_AST_LIT_VALUE (expr->right) || !IS_INTEGRAL (expr->right->ftype) ||
+          !(IS_PTR (expr->left->ftype) || IS_ARRAY (expr->left->ftype)))
+        return NULL;
+      if (!(base = addrConstBase (expr->left, false, offset)))
+        return NULL;
+      size = getSize (expr->left->ftype->next);
+      if (IS_VOID (expr->left->ftype->next))
+        {
+          werrorfl (expr->filename, expr->lineno, W_SIZEOF_VOID);
+          size = 1; /* the size of void in GNU C */
+        }
+      if (!size)
+        return NULL;
+      count = (long) AST_ULONG_VALUE (expr->right) * size;
+      *offset += (expr->opval.op == '-') ? -count : count;
+      return base;
+
+    case '.':
+    case PTR_OP:
+      if (!lvalue || !IS_AST_SYM_VALUE (expr->right) || !IS_STRUCT (expr->left->etype) ||
+          !(member = getStructElement (SPEC_STRUCT (expr->left->etype), AST_SYMBOL (expr->right))))
+        return NULL;
+      if (!(base = addrConstBase (expr->left, expr->opval.op == '.', offset)))
+        return NULL;
+      *offset += member->offset;
+      return base;
+    }
+
+  return NULL;
+}
+
+/*-----------------------------------------------------------------*/
+/* valForAddrConst - returns the value of an address constant that */
+/*                   is the address of an object or a constant     */
+/*                   address, plus or minus a constant             */
+/*-----------------------------------------------------------------*/
+static value *
+valForAddrConst (ast *expr)
+{
+  value *val;
+  ast *base;
+  sym_link *type;
+  long offset = 0;
+
+  if (!(base = addrConstBase (expr, false, &offset)))
+    return NULL;
+
+  if (IS_PTR (expr->ftype))
+    type = copyLinkChain (expr->ftype);
+  else
+    {
+      type = newLink (DECLARATOR);
+      DCL_TYPE (type) = GPOINTER;
+      type->next = copyLinkChain (expr->ftype->next);
+    }
+
+  if (IS_AST_LIT_VALUE (base))
+    {
+      TYPE_TARGET_ULONGLONG addr = ullFromVal (AST_VALUE (base)) + offset;
+
+      if (IS_GENPTR (type))
+        DCL_TYPE (type) = DCL_TYPE (base->ftype);
+      return valCastLiteral (type, (double) addr, addr);
+    }
+
+  /* a generic pointer gets the pointer type of the object's memory */
+  if (IS_GENPTR (type))
+    DCL_TYPE (type) = (SPEC_SCLS (base->etype) == S_CODE) ? CPOINTER : PTR_TYPE (SPEC_OCLS (base->etype));
+
+  val = newValue ();
+  if (offset < 0)
+    SNPRINTF (val->name, sizeof (val->name), "(%s - %ld)", AST_SYMBOL (base)->rname, -offset);
+  else
+    SNPRINTF (val->name, sizeof (val->name), "(%s + %ld)", AST_SYMBOL (base)->rname, offset);
+  val->type = type;
+  val->etype = getSpec (val->type);
+  /* the segment of the object, as the value for the address of a symbol has it */
+  SPEC_OCLS (val->etype) = SPEC_OCLS (base->etype);
+  /* a string literal has to be emitted too */
+  if (AST_SYMBOL (base)->isstrlit)
+    val->sym = AST_SYMBOL (base);
+  return val;
+}
+
+/*-----------------------------------------------------------------*/
 /* initPointer - pointer initialization code massaging             */
 /*-----------------------------------------------------------------*/
 value *
@@ -605,6 +748,10 @@ initPointer (initList *ilist, sym_link *toType, int showError)
     }
 
   if (val)
+    return val;
+
+  /* every other form of address constant */
+  if (IS_PTR (toType) && (val = valForAddrConst (expr)))
     return val;
 
   if (showError)
