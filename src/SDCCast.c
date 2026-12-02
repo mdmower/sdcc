@@ -1347,13 +1347,11 @@ findStructField (symbol *fields, symbol *target)
 /*   designated initializers that the list starts with, and give   */
 /*   the initializers without a designator to the members behind   */
 /*   the last designated one?  Not when two designated members are */
-/*   in different alternatives of a union, when a designator       */
-/*   follows an initializer without one, or when the list is       */
-/*   inexact (see unbraceAnonInit()). Not either when initializers */
-/*   without a designator follow and a designated member is behind */
-/*   the last designated one. One of them can then be for a member */
-/*   that has an initializer, or for a member of another           */
-/*   alternative than a designated one.                            */
+/*   in different alternatives of a union, or when a designator    */
+/*   follows an initializer without one. Not either when           */
+/*   initializers without a designator follow and a designated     */
+/*   member is behind the last designated one. One of them can     */
+/*   then be for a member that has an initializer.                 */
 /*-----------------------------------------------------------------*/
 static bool
 sameAlternative (symbol *fields, initList *iloop)
@@ -1361,10 +1359,10 @@ sameAlternative (symbol *fields, initList *iloop)
   initList *jloop, *rest;
 
   /* rest is the first initializer without a designator */
-  for (rest = iloop; rest && rest->designation && !rest->inexact; rest = rest->next)
+  for (rest = iloop; rest && rest->designation; rest = rest->next)
     ;
   for (jloop = rest; jloop; jloop = jloop->next)
-    if (jloop->designation || jloop->inexact)
+    if (jloop->designation)
       return false;
 
   for (; iloop != rest; iloop = iloop->next)
@@ -1433,13 +1431,15 @@ createIvalPart (ast *sym, sym_link *type, designation *desig, initList *ilist, a
 /*   and gives the ones behind them to the members that follow the */
 /*   last one designated. Any other list with designators is       */
 /*   brought into that form here: one designated initializer for   */
-/*   each member that has any. PARTS is as for reorderIlistCode(). */
+/*   each member that has any. So is each list with designators    */
+/*   for a type that has members in later alternatives of a union. */
+/*   PARTS is as for reorderIlistCode().                           */
 /*-----------------------------------------------------------------*/
 static initList *
 designatedIlist (sym_link *type, initList *ilist, initList **parts)
 {
   initList *iloop, *jloop, *head = NULL, **end = &head;
-  symbol *sflds = SPEC_STRUCT (type)->fields;
+  symbol *sflds = SPEC_STRUCT (type)->fields, *alt;
   bool asis = true;
 
   /* The initializers of an anonymous struct or union may be in braces of
@@ -1463,6 +1463,14 @@ designatedIlist (sym_link *type, initList *ilist, initList **parts)
   for (; iloop && SPEC_STRUCT (type)->type != UNION; iloop = iloop->next)
     if (iloop->designation || (iloop->type == INIT_HOLE && ilist->init.deep->designation))
       asis = false;
+  /* The order of a list with designators tells which member of a union's
+     alternatives an initializer is for, and which initializers it replaces
+     (C11 6.7.9p17 and p19). Only the reordering applies that. */
+  for (iloop = ilist->init.deep; iloop && !iloop->designation; iloop = iloop->next)
+    ;
+  for (alt = iloop ? sflds : NULL; alt; alt = alt->next)
+    if (alt->anonunionalias)
+      asis = false;
   if (asis || !sflds)
     return ilist->init.deep;
 
@@ -1474,8 +1482,6 @@ designatedIlist (sym_link *type, initList *ilist, initList **parts)
       if (iloop->type != INIT_HOLE)
         {
           iloop->designation = newDesignation (DESIGNATOR_STRUCT, sflds);
-          /* for sameAlternative(), which gets these and not the list */
-          iloop->inexact = ilist->inexact;
           *end = iloop;
           end = &iloop->next;
         }

@@ -1398,11 +1398,9 @@ designatedAlternative (symbol *fields, initList *list, symbol *sflds, bool isuni
      the members are p, q, r, and s, and the row ends before r. So look at
      each union that starts at sflds, from the outermost one, up to the end
      that promoteAnonStructs() marked, for the first one that has an
-     initializer in its other alternatives. The member of that initializer
-     is the alternative when the union has no other initializer and the row
-     gave none. Any other set of initializers can name two alternatives.
-     The one written later then replaces the other (C11 6.7.9p19), and the
-     reordered list does not have the order in which they were written. So
+     initializer in its other alternatives. The reordered list has
+     initializers for one alternative of a union only, so the last member
+     with one stands for that alternative when the row gave none. Otherwise
      the result of the row stands, and the unions within that union are not
      searched this way, up to its last member *kept. */
   for (f = sflds; f && f != *kept; f = f->next)
@@ -1451,7 +1449,7 @@ designatedAlternative (symbol *fields, initList *list, symbol *sflds, bool isuni
       if (!nother)
         continue;
 
-      if (!desig && nother == 1 && !nfirst &&
+      if (!desig && !nfirst &&
           (!IS_BITFIELD (other->type) || noOtherAlternative (fields, list, other)))
         {
           *ilist = otherilist;
@@ -1469,18 +1467,13 @@ designatedAlternative (symbol *fields, initList *list, symbol *sflds, bool isuni
 /* noOtherAlternative - is every member of FIELDS that has an      */
 /*   initializer in ILIST in the same alternative as FIELD, of     */
 /*   each union that has both?  ILIST is the reordered list, which */
-/*   has one initializer for each of FIELDS. The answer is no for  */
-/*   a list that reorderIlistIval() marked as inexact, which can   */
-/*   lack an initializer for a member of another alternative.      */
+/*   has one initializer for each of FIELDS.                       */
 /*-----------------------------------------------------------------*/
 static bool
 noOtherAlternative (symbol *fields, initList *ilist, symbol *field)
 {
   initList *iloop = ilist->init.deep;
   bool behind = false;
-
-  if (ilist->inexact)
-    return false;
 
   for ( ; fields && iloop; fields = fields->next)
     {

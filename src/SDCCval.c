@@ -561,23 +561,54 @@ findStructFieldAt (sym_link * type, int slot)
 
 /*------------------------------------------------------------------*/
 /* nextInitSlot - the slot after SLOT a positional initializer goes */
-/*   to. The members promoted out of a non-first alternative of an  */
-/*   anonymous union get none of their own: the union is            */
-/*   initialized through its first alternative (C11 6.7.9p17), so   */
-/*   they are skipped here. A designator can still name one, which  */
-/*   is how printIvalStruct() tells that an alternative other than  */
-/*   the first was picked.                                          */
+/*   to. It is the slot of the next member that is not in another   */
+/*   alternative of a union than the member of SLOT (C11 6.7.9p17). */
+/*   A union is initialized through its first alternative, so the   */
+/*   members promoted out of the others are skipped. Behind a       */
+/*   designator for one of them, the members of its alternative     */
+/*   follow, and then the member after the union.                   */
 /*------------------------------------------------------------------*/
 static int
 nextInitSlot (sym_link * type, int slot)
 {
-  symbol *fields;
+  symbol *from = findStructFieldAt (type, slot), *fields;
 
   do
     slot++;
-  while ((fields = findStructFieldAt (type, slot)) && fields->anonunionalias);
+  while (from && (fields = findStructFieldAt (type, slot)) && differentAlternatives (from, fields));
 
   return slot;
+}
+
+/*------------------------------------------------------------------*/
+/* dropOtherAlternatives - ILOOP initializes the member of slot IDX */
+/*   and replaces the initializers that the list NLISTARRAY has for */
+/*   the members in other alternatives of a union than that member  */
+/*   (C11 6.7.9p19).                                                */
+/*------------------------------------------------------------------*/
+static void
+dropOtherAlternatives (sym_link * type, int idx, initList * iloop, initList ** nlistArray, initList ** partArray)
+{
+  symbol *field = findStructFieldAt (type, idx), *other;
+  int slot = 0;
+
+  /* most types do not have a member that starts a later alternative */
+  for (other = field ? SPEC_STRUCT (type)->fields : NULL; other && !other->anonaltstart; other = other->next)
+    ;
+  for (other = other ? SPEC_STRUCT (type)->fields : NULL; other; other = other->next)
+    {
+      /* skip past unnamed bitfields */
+      if (IS_BITFIELD (other->type) && SPEC_BUNNAMED (other->etype))
+        continue;
+      if (nlistArray[slot] && (slot < idx ? differentAlternatives (other, field) : differentAlternatives (field, other)))
+        {
+          werrorfl (iloop->filename, iloop->lineno, W_DUPLICATE_INIT, slot);
+          nlistArray[slot] = NULL;
+          if (partArray)
+            partArray[slot] = NULL;
+        }
+      slot++;
+    }
 }
 
 /*------------------------------------------------------------------*/
@@ -710,22 +741,6 @@ unbraceAnonInit (sym_link * type, initList * iloop, int idx, int last, int level
       dst->next = NULL;
       *tail = dst;
       tail = &dst->next;
-      /* An initializer without a designator is for the next member that is
-         not in another alternative of a union than this one (C11 6.7.9p17).
-         nextInitSlot() skips that member after a designator for a member of
-         a later alternative that has more members. The initializer is then
-         lost or assigned to a member after the union. The mark tells
-         printIvalStruct() and createIvalStruct() that the list can lack an
-         initializer for a member of the alternative. */
-      if (skipaliases && iloop->next && !iloop->next->designation)
-        {
-          symbol *from = findStructFieldAt (type, idx), *to;
-
-          for (to = from ? from->next : NULL; to; to = to->next)
-            if (!(IS_BITFIELD (to->type) && SPEC_BUNNAMED (to->etype)) && !differentAlternatives (from, to))
-              break;
-          dst->inexact = to && to->anonunionalias;
-        }
       idx = skipaliases ? nextInitSlot (type, idx) : idx + 1;
     }
 
@@ -765,7 +780,9 @@ unbraceAnonIlist (sym_link * type, initList * iloop, bool skipaliases)
 /*   SKIPALIASES is for a caller that initializes an anonymous      */
 /*   union through one alternative and walks past the members       */
 /*   promoted out of the others, the way printIvalStruct() does, so */
-/*   that they consume no initializer of their own.                 */
+/*   that they consume no initializer of their own. The list        */
+/*   returned then has initializers for the members of one          */
+/*   alternative of each union.                                     */
 /*   PARTS, unless NULL, takes the initializers for a part of an    */
 /*   object that an expression initializes as a whole, as in        */
 /*   {.t = x, .t.l = 1}. They keep their designation and are not in */
@@ -776,7 +793,7 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
   initList *iloop, *nlist, **nlistArray, **partArray = NULL;
   symbol *sflds;
   int size=0, idx;
-  bool inexact = false;
+  int last = 0;                 /* the slot of the initializer ahead of iloop */
 
   if (!IS_AGGREGATE (type))
     /* uninteresting: no designated initializers */
@@ -836,8 +853,6 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
   for (idx = 0 ; iloop ; iloop = iloop->next,
                          idx = skipaliases ? nextInitSlot (type, idx) : idx + 1)
     {
-      inexact |= iloop->inexact;
-
       if (iloop->designation)
         {
           assert (iloop->type != INIT_HOLE);
@@ -866,6 +881,9 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
             {
               if (idx >= size)
                 continue;
+              last = idx;
+              if (skipaliases)
+                dropOtherAlternatives (type, idx, iloop, nlistArray, partArray);
               if (partArray && nlistArray[idx] && nlistArray[idx]->type == INIT_NODE)
                 {
                   /* The expression stays the initializer of the object;
@@ -895,7 +913,16 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
       if (iloop->type != INIT_HOLE)
         {
           if (idx >= size)
-            continue;
+            {
+              /* createIvalStruct() does not get this one to diagnose it */
+              if (partArray && size && IS_STRUCT (type))
+                werrorfl (iloop->filename, iloop->lineno, W_EXCESS_INITIALIZERS, "struct",
+                          findStructFieldAt (type, last)->name);
+              continue;
+            }
+          last = idx;
+          if (skipaliases)
+            dropOtherAlternatives (type, idx, iloop, nlistArray, partArray);
           if (nlistArray[idx] != NULL)
             werrorfl (iloop->filename, iloop->lineno, W_DUPLICATE_INIT, idx);
           nlistArray[idx] = iloop;
@@ -955,7 +982,6 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
   nlist->filename = ilist->filename;
   nlist->lineno = ilist->lineno;
   nlist->designation = ilist->designation;
-  nlist->inexact = inexact;
   nlist->next = ilist->next;
   return nlist;
 }
