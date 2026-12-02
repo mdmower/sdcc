@@ -2864,7 +2864,9 @@ computeTypeOr (sym_link *etype1, sym_link *etype2, sym_link *reType)
     {
       if (IS_LITERAL (etype1) && floatFromVal (valFromType (etype1)) >= 0)
         {
-          SPEC_USIGN (reType) = 1;
+          /* an int from the promotion above stays signed */
+          if (IS_CHAR (reType))
+            SPEC_USIGN (reType) = 1;
         }
       else
         {
