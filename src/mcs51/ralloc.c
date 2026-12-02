@@ -1463,8 +1463,11 @@ serialRegAssign (eBBlock ** ebbs, int count)
                           symbol *right = OP_SYMBOL (IC_RIGHT (ic));
 
                           /* A spilt operand can still carry the registers it once had. They mean
-                             nothing now, and taking r0 or r1 from them would bypass mcs51_ptrRegReq. */
-                          if (!right->isspilt && right->regs[j] && (right->regType != REG_BIT))
+                             nothing now, and taking r0 or r1 from them would bypass mcs51_ptrRegReq.
+                             Also exclude REG_BIT results, which skip the spill checks above (including
+                             _G.blockSpil) and must not inherit a non-bit register. */
+                          if (!right->isspilt && right->regs[j] && (right->regType != REG_BIT) &&
+                              (sym->regType != REG_BIT))
                             sym->regs[j] = allocThisReg (right->regs[j]);
                         }
                       if (!sym->regs[j])
