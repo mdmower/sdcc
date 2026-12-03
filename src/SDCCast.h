@@ -248,6 +248,7 @@ symbol *funcOfType (const char *name, sym_link *rtype, sym_link *argtype, int nA
 symbol *funcOfType2 (const char *name, sym_link *rtype, sym_link *largtype, sym_link *rargtype, int rent);
 symbol *funcOfTypeVarg (const char *name, const char *, int, const char **);
 ast *initAggregates (symbol *, initList *, ast *);
+bool storesOnlyZero (ast *);
 bool astHasVolatile (ast *tree);
 bool hasSEFcalls (ast *);
 void addSymToBlock (symbol *, ast *);

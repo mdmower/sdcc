@@ -175,6 +175,7 @@ emitRegularMap (memmap *map, bool addPublics, bool arFlag)
   for (sym = setFirstItem (map->syms); sym; sym = setNextItem (map->syms))
     {
       symbol *newSym = NULL;
+      struct dbuf_s *oBuf = &map->oBuf;
 
       /* if allocation required check is needed
          then check if the symbol really requires
@@ -251,6 +252,12 @@ emitRegularMap (memmap *map, bool addPublics, bool arFlag)
                     }
                 }
 
+              /* An object whose initializer is all zero does not get XINIT data
+                 when the start-up code clears xdata. It is allocated at the end
+                 of xdata, which emitMaps() emits ahead of xidata. */
+              if (clearedAtStartup (sym) && storesOnlyZero (ival))
+                oBuf = &xdata->oBuf;
+
               /* create a new "XINIT (CODE)" symbol, that will be emitted later
                  in the static seg */
               newSym = copySymbol (sym);
@@ -273,8 +280,9 @@ emitRegularMap (memmap *map, bool addPublics, bool arFlag)
               resolveIvalSym (newSym->ival, newSym->type);
               --noAlloc;
 
-              // add it to the "XINIT (CODE)" segment
-              addSet ((SPEC_OCLS (sym->etype) == xidata) ? &xinit->syms : &initializer->syms, newSym);
+              // add it to the "XINIT (CODE)" segment, unless sym is allocated in xdata
+              if (oBuf == &map->oBuf)
+                addSet ((SPEC_OCLS (sym->etype) == xidata) ? &xinit->syms : &initializer->syms, newSym);
 
               if (!SPEC_ABSA (sym->etype))
                 {
@@ -332,7 +340,8 @@ emitRegularMap (memmap *map, bool addPublics, bool arFlag)
                       werrorfl (ival->filename, ival->lineno, E_CONST_EXPECTED, "found expression");
                       // Don't try to do it anyway, as this is likely to result in a segfault in codegen later, especially if the expression contains function calls.
                     }
-                  else
+                  /* the object is zero without code when the start-up code clears it */
+                  else if (!clearedAtStartup (sym) || !storesOnlyZero (ival))
                     {
                       allocInfo = 0;
                       if (!astErrors (ival))
@@ -367,19 +376,19 @@ emitRegularMap (memmap *map, bool addPublics, bool arFlag)
           /* allocate space */
           if (SPEC_ABSA (sym->etype))
             {
-              dbuf_tprintf (&map->oBuf, "\t!org\n", SPEC_ADDR (sym->etype));
+              dbuf_tprintf (oBuf, "\t!org\n", SPEC_ADDR (sym->etype));
             }
           /* print extra debug info if required */
           if (options.debug)
             {
-              emitDebugSym (&map->oBuf, sym);
-              dbuf_printf (&map->oBuf, "==.\n");
+              emitDebugSym (oBuf, sym);
+              dbuf_printf (oBuf, "==.\n");
             }
           if (IS_STATIC (sym->etype) || sym->level)
-            dbuf_tprintf (&map->oBuf, "!slabeldef\n", sym->rname);
+            dbuf_tprintf (oBuf, "!slabeldef\n", sym->rname);
           else
-            dbuf_tprintf (&map->oBuf, "!labeldef\n", sym->rname);
-          dbuf_tprintf (&map->oBuf, "\t!ds\n", (unsigned int) size & 0xffff);
+            dbuf_tprintf (oBuf, "!labeldef\n", sym->rname);
+          dbuf_tprintf (oBuf, "\t!ds\n", (unsigned int) size & 0xffff);
         }
 
       sym->ival = NULL;
