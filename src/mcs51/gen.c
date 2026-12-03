@@ -3637,7 +3637,7 @@ static void
 saveRBank (int bank, bool r0free, int newBank, bool pushBits, bool pushDpl, bool pushDph, bool pushB)
 {
   int i;
-  int count = (bank >= 0 ? 8 : 0) + (newBank >= 0 ? 1 : 0) + (pushBits ? 1 : 0) + (pushDpl ? 1 : 0) + (pushDph ? 1 : 0);
+  int count = (bank >= 0 ? 8 : 0) + (newBank >= 0 ? 1 : 0) + (pushBits ? 1 : 0) + (pushDpl ? 1 : 0) + (pushDph ? 1 : 0) + (pushB ? 1 : 0);
   reg_info *r = NULL;
 
   if (count == 0)
@@ -3683,7 +3683,7 @@ saveRBank (int bank, bool r0free, int newBank, bool pushBits, bool pushDpl, bool
         {
           for (i = 0; i < 8; i++)
             {
-              if (!r0free && i == 0)
+              if (!r0free && regs8051[i].rIdx == R0_IDX)
                 emitpop ("acc");
               else
                 emitcode ("mov", "a,(rbank%d+%d)", bank, regs8051[i].offset);
@@ -3818,7 +3818,7 @@ unsaveRBank (int bank, bool r0free, bool popPsw, bool popBits, bool popDpl, bool
             {
               emitcode ("dec", "%s", r->name);
               emitcode ("movx", "a,@%s", r->name);
-              if (r0free)
+              if (r0free || regs8051[i].rIdx != R0_IDX)
                 emitcode ("mov", "(rbank%d+%d),a", bank, regs8051[i].offset);
               else
                 emitpush ("acc");
@@ -3830,11 +3830,13 @@ unsaveRBank (int bank, bool r0free, bool popPsw, bool popBits, bool popDpl, bool
         {
           emitcode ("dec", "%s", r->name);
           emitcode ("movx", "a,@%s", r->name);
-          emitcode ("mov", "psw,a");
           _G.stack.xpushed--;
         }
 
+      /* Copy r0 to spx before restoring PSW, which may switch register banks. */
       emitcode ("mov", "%s,%s", spname, r->name);
+      if (popPsw)
+        emitcode ("mov", "psw,a");
       if (!r0free && bank >= 0)
         emitpop (r->dname);
     }
