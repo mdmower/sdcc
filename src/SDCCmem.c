@@ -516,6 +516,33 @@ defaultOClass (symbol *sym)
 }
 
 /*-----------------------------------------------------------------*/
+/* clearedAtStartup - true if the start-up code clears the memory  */
+/*                    of sym when sym is allocated without initial */
+/*                    data, so that sym is zero when main() starts */
+/*-----------------------------------------------------------------*/
+bool
+clearedAtStartup (symbol *sym)
+{
+  memmap *map = SPEC_OCLS (sym->etype);
+
+  /* Only the mcs51 start-up code is known to clear all of this memory. */
+  if (!TARGET_IS_MCS51)
+    return false;
+  if (SPEC_ABSA (sym->etype) || SPEC_ADDRSPACE (sym->etype) || IS_CONSTEXPR (sym->etype))
+    return false;
+  /* crtclear.s clears the internal RAM, and crtxclear.s clears PSEG and
+     XSEG. The module that has main() requests them: none of them when
+     SDCC_NOGENRAMCLEAR is in the environment, and crtxclear.s only
+     together with the copy of XINIT (see _mcs51_genInitStartup()). */
+  if (getenv ("SDCC_NOGENRAMCLEAR"))
+    return false;
+  if (map == data || map == idata || map == bit)
+    return true;
+  /* an xidata object that does not get XINIT data is allocated in xdata */
+  return port->genXINIT && (map == pdata || map == xdata || map == xidata);
+}
+
+/*-----------------------------------------------------------------*/
 /* allocDefault - assigns the output segment based on SCLASS       */
 /*-----------------------------------------------------------------*/
 bool
