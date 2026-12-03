@@ -4580,6 +4580,11 @@ processFunc (symbol *func, sym_link *funcType)
   if (IFFUNC_HASVARARGS (funcType) || (options.stackAuto && !funcCdef))
     FUNC_ISREENT (funcType) = 1;
 
+  /* Variable arguments go on the stack; the loop below only sets
+     FUNC_HASSTACKPARM for named parameters, which C23 allows omitting. */
+  if (IFFUNC_HASVARARGS (funcType))
+    FUNC_HASSTACKPARM (funcType) = 1;
+
   /* check if this function is defined as calleeSaves
      then mark it as such */
   FUNC_CALLEESAVES (funcType) = inCalleeSaveList (funcName);
