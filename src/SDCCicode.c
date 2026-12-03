@@ -2424,8 +2424,10 @@ geniCodeSubtract (operand * left, operand * right, RESULT_TYPE resultType)
 
   recordPointerCheck (left, right, POINTER_ARITHMETIC);
 
-  /* if they are both literal then we know the result */
-  if (IS_LITERAL (letype) && IS_LITERAL (retype) && left->isLiteral && right->isLiteral)
+  /* if they are both literal then we know the result. For a left */
+  /* that is a pointer, the right is multiplied by the size first */
+  if (IS_LITERAL (letype) && IS_LITERAL (retype) && left->isLiteral && right->isLiteral &&
+      !IS_PTR (ltype) && !IS_ARRAY (ltype))
     return operandFromValue (valMinus (OP_VALUE (left), OP_VALUE (right), true), false);
 
   /* if left is an array or pointer */
@@ -2449,6 +2451,11 @@ geniCodeSubtract (operand * left, operand * right, RESULT_TYPE resultType)
       right = geniCodeMultiply (right,
                                 operandFromLit (nBytes),
                                 (getArraySizePtr (left) >= INTSIZE) ? RESULT_TYPE_INT : RESULT_TYPE_CHAR);
+
+      /* if they are both literal then we know the result */
+      if (IS_LITERAL (letype) && IS_LITERAL (retype) && left->isLiteral && right->isLiteral)
+        return operandFromValue (valMinus (OP_VALUE (left), OP_VALUE (right), true), false);
+
       resType = copyLinkChain (IS_ARRAY (ltype) ? ltype->next : ltype);
       if (IS_SPEC (resType->next))
         SPEC_OPTIONAL (resType->next) = false;
