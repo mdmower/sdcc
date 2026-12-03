@@ -2149,6 +2149,11 @@ farSpacePackable (iCode * ic)
       if ((dic->op == LEFT_OP || dic->op == RIGHT_OP) && IC_RESULT (dic)->key == IC_RIGHT (ic)->key)
         return NULL;
 
+      /* if comparison of generic pointers then not:
+         dptr has one of them for the call of sdcc_gptr_cmp */
+      if (IS_CONDITIONAL (dic) && IC_RESULT (dic)->key == IC_RIGHT (ic)->key && mcs51CmpUsesDptr (dic))
+        return NULL;
+
       /* if pointer get and size > 1 */
       if (POINTER_GET (dic) && getSize (aggrToPtr (operandType (IC_LEFT (dic)), FALSE)) > 1)
         return NULL;

@@ -96,6 +96,9 @@ bool mcs51IsRegArg (struct sym_link *ftype, int i, const char *what);
 // Check if what is part of the any argument (counting from 1) to a function of type ftype.
 bool mcs51IsParmInCall(sym_link *ftype, const char *what);
 
+// Check if the code for the comparison ic passes an operand to sdcc_gptr_cmp in dptr.
+bool mcs51CmpUsesDptr (const iCode *ic);
+
 extern const char *fReturn8051[];
 extern unsigned fReturnSizeMCS51;
 
