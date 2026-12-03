@@ -344,9 +344,9 @@ unary_expression
                $$->addressOrigin = ADDRESS_EXPLICIT;
            }
        }
-   | SIZEOF unary_expression        { $$ = newNode (SIZEOF, NULL, $2); }
+   | SIZEOF unary_expression        { freeCompLitObjects ($2); $$ = newNode (SIZEOF, NULL, $2); }
    | SIZEOF '(' type_name ')'       { $$ = newAst_VALUE (sizeofOp ($3)); }
-   | COUNTOF unary_expression       { $$ = newNode (COUNTOF, NULL, $2); }
+   | COUNTOF unary_expression       { freeCompLitObjects ($2); $$ = newNode (COUNTOF, NULL, $2); }
    | COUNTOF '(' type_name ')'      { $$ = newAst_VALUE (countofOp ($3)); }
    | ALIGNOF '(' type_name ')'      { $$ = newAst_VALUE (alignofOp ($3)); }
    | OFFSETOF '(' type_name ',' offsetof_member_designator ')' { $$ = offsetofOp($3, $5); }
@@ -833,6 +833,7 @@ type_specifier_without_struct_or_union
 typeof_specifier
    : TYPEOF '(' expression ')'
      {
+       freeCompLitObjects ($3);
        $$ = typeofOp ($3);
        wassert ($$);
      }
@@ -843,6 +844,7 @@ typeof_specifier
      }
    | TYPEOF_UNQUAL '(' expression ')'
       {
+        freeCompLitObjects ($3);
         $$ = typeofOp ($3);
         wassert ($$);
         removeQualifiers ($$);

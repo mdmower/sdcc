@@ -3530,8 +3530,13 @@ placeCompLitInit (ast **place, long op, ast *tree, symbol *sym, ast *init)
       {
       case SIZEOF:
       case COUNTOF:
-        /* The operand is not evaluated, so a literal in it does not need its value. */
-        return astHasSymbol (tree->right, sym);
+        /* The operand is not evaluated, so a literal in it needs neither its value
+           nor its object. The stack frame keeps the space of an object on the stack. */
+        if (!astHasSymbol (tree->right, sym))
+          return false;
+        if (!sym->onStack)
+          deleteFromSeg (sym);
+        return true;
       case FOR:
         if (placeCompLitInit (&AST_FOR (tree, initExpr), ',', AST_FOR (tree, initExpr), sym, init) ||
             placeCompLitInit (&AST_FOR (tree, condExpr), ',', AST_FOR (tree, condExpr), sym, init) ||
@@ -3561,6 +3566,37 @@ placeCompLitInit (ast **place, long op, ast *tree, symbol *sym, ast *init)
       }
 
   return placeCompLitInit (place, op, tree->left, sym, init) || placeCompLitInit (rplace, rop, tree->right, sym, init);
+}
+
+/*-----------------------------------------------------------------*/
+/* freeCompLitObjects - removes the objects of the compound        */
+/*                      literals in TREE, an operand that is not   */
+/*                      evaluated, from their segments, and        */
+/*                      reports the diagnostics for their          */
+/*                      initializers first. When the parser calls  */
+/*                      this, only the literals at file scope have */
+/*                      objects                                    */
+/*-----------------------------------------------------------------*/
+void
+freeCompLitObjects (ast *tree)
+{
+  if (!tree)
+    return;
+
+  if (IS_AST_SYM_VALUE (tree) && AST_SYMBOL (tree)->iscomplit)
+    {
+      symbol *sym = AST_SYMBOL (tree);
+      memmap *map = SPEC_OCLS (sym->etype);
+
+      if (map && isinSet (map->syms, sym))
+        {
+          checkGlobalIval (sym);
+          deleteFromSeg (sym);
+        }
+    }
+
+  freeCompLitObjects (tree->left);
+  freeCompLitObjects (tree->right);
 }
 
 /*------------------------------------------------------------------*/

@@ -252,6 +252,7 @@ bool astHasVolatile (ast *tree);
 bool hasSEFcalls (ast *);
 void addSymToBlock (symbol *, ast *);
 void freeStringSymbol (symbol *);
+void freeCompLitObjects (ast *);
 value *stringToSymbol (value *val);
 DEFSETFUNC (resetParmKey);
 int astErrors (ast *);

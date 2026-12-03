@@ -2560,6 +2560,78 @@ emitStaticSeg (memmap *map, struct dbuf_s *oBuf)
 }
 
 /*-----------------------------------------------------------------*/
+/* checkGlobalIval - reports the diagnostics for the initial value */
+/*                   of SYM, an object at file scope that is not   */
+/*                   emitted. emitRegularMap() and emitStaticSeg() */
+/*                   report them for an object that is emitted     */
+/*-----------------------------------------------------------------*/
+void
+checkGlobalIval (symbol *sym)
+{
+  memmap *map = SPEC_OCLS (sym->etype);
+  /* the initial value of such an object is emitted as data, with printIval() */
+  bool constData = IN_CODESPACE (map) ||
+    ((map == xidata || map == initialized) && !SPEC_ABSA (sym->etype) && !SPEC_ADDRSPACE (sym->etype));
+  symbol *ps;
+
+  if (!sym->ival)
+    return;
+
+  strSym = NULL;
+  ++inInitMode;
+  ++noAlloc;
+  if (!IN_CODESPACE (map))
+    {
+      ast *ival;
+
+      if (IS_AGGREGATE (sym->type))
+        {
+          ival = initAggregates (sym, sym->ival, NULL);
+        }
+      else
+        {
+          checkScalariList (sym, sym->type, sym->ival, false);
+          ival = newNode ('=', newAst_VALUE (symbolVal (sym)),
+                          decorateType (resolveSymbols (list2expr (sym->ival)), RESULT_TYPE_NONE, true));
+          if (sym->nullInitialiserChecked && !sym->nullInitialiserWarningEnabled)
+            ival->right->nullToNonoptionalChecked = true;
+        }
+
+      if (ival && astErrors (ival))
+        {
+          constData = false;
+        }
+      else if (ival)
+        {
+          setAstFileLine (ival, sym->fileDef, sym->lineDef);
+          if (!constExprTree (ival))
+            {
+              werrorfl (ival->filename, ival->lineno, E_CONST_EXPECTED, "found expression");
+              constData = false;
+            }
+        }
+    }
+  if (constData)
+    {
+      struct dbuf_s tmpBuf;
+
+      wassert (dbuf_init (&tmpBuf, 4096));
+      resolveIvalSym (sym->ival, sym->type);
+      ++noInit;
+      printIval (sym, sym->type, sym->ival, &tmpBuf, true);
+      --noInit;
+      dbuf_destroy (&tmpBuf);
+    }
+  --noAlloc;
+  --inInitMode;
+
+  /* the string literals of the initial value are not emitted either */
+  for (ps = setFirstItem (strSym); ps; ps = setNextItem (strSym))
+    deleteSetItem (&statsg->syms, ps);
+  deleteSet (&strSym);
+}
+
+/*-----------------------------------------------------------------*/
 /* emitMaps - emits the code for the data portion the code         */
 /*-----------------------------------------------------------------*/
 void
