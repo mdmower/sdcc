@@ -1126,6 +1126,16 @@ opIsGptr (const operand *op)
 }
 
 /*-----------------------------------------------------------------*/
+/* mcs51CmpUsesDptr: returns true if the code for the comparison   */
+/* ic passes an operand to sdcc_gptr_cmp in dptr.                  */
+/*-----------------------------------------------------------------*/
+bool
+mcs51CmpUsesDptr (const iCode *ic)
+{
+  return (opIsGptr (IC_LEFT (ic)) || opIsGptr (IC_RIGHT (ic)));
+}
+
+/*-----------------------------------------------------------------*/
 /* aopOp - allocates an asmop for an operand  :                    */
 /*-----------------------------------------------------------------*/
 static void
