@@ -4557,6 +4557,12 @@ processFunc (symbol *func, sym_link *funcType)
   if (IFFUNC_HASVARARGS (funcType) || (options.stackAuto && !funcCdef))
     FUNC_ISREENT (funcType) = 1;
 
+  /* variable arguments are on the stack. The loop below sets */
+  /* this flag for named parameters, and a function with '...' */
+  /* does not need to have one (C23) */
+  if (IFFUNC_HASVARARGS (funcType))
+    FUNC_HASSTACKPARM (funcType) = 1;
+
   /* check if this function is defined as calleeSaves
      then mark it as such */
   FUNC_CALLEESAVES (funcType) = inCalleeSaveList (funcName);
