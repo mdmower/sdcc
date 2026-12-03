@@ -2169,6 +2169,34 @@ prepareInitTemporaries (ast *init, ast *block, int *stack)
 }
 
 /*-----------------------------------------------------------------*/
+/* storesOnlyZero - returns true if tree (from initAggregates() or */
+/*                  a scalar initializer assignment) assigns only  */
+/*                  all-zero literal values                        */
+/*-----------------------------------------------------------------*/
+bool
+storesOnlyZero (ast *tree)
+{
+  int i;
+
+  /* initAggregates() chains assignments on the left of NULLOP nodes. */
+  for (; IS_AST_OP (tree) && tree->opval.op == NULLOP; tree = tree->left)
+    if (!storesOnlyZero (tree->right))
+      return false;
+  if (!tree)
+    return true;
+
+  /* Reject string literals (array-typed addresses) and check all bytes
+     so non-zero representations like -0.0 are not treated as zero. */
+  if (!IS_AST_OP (tree) || tree->opval.op != '=' || !IS_AST_LIT_VALUE (tree->right) ||
+      IS_ARRAY (AST_VALUE (tree->right)->type))
+    return false;
+  for (i = 0; i < 8; i++)
+    if (byteOfVal (AST_VALUE (tree->right), i))
+      return false;
+  return true;
+}
+
+/*-----------------------------------------------------------------*/
 /* gatherAutoInit - creates assignment expressions for initial     */
 /*                  values. BLOCK is the block AUTOCHAIN belongs   */
 /*                  to, or NULL, and takes the temporary symbols   */
@@ -2254,6 +2282,9 @@ gatherAutoInit (symbol * autoChain, ast * block, int *stack)
           setAstFileLine (work, sym->fileDef, sym->lineDef);
 
           sym->ival = NULL;
+          /* Startup code already zeroes this object, so skip GSINIT code. */
+          if (clearedAtStartup (sym) && storesOnlyZero (work))
+            continue;
           if (staticAutos)
             staticAutos = newNode (NULLOP, staticAutos, work);
           else

@@ -115,6 +115,7 @@ struct sym_link;
 memmap *allocMap (char, char, char, char, char, char, unsigned, const char *, char, int);
 void initMem (void);
 bool defaultOClass (struct symbol *);
+bool clearedAtStartup (struct symbol *);
 void allocGlobal (struct symbol *);
 void allocLocal (struct symbol *);
 void allocParms (struct value *, struct sym_link *ftype);
