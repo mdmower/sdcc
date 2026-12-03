@@ -1,0 +1,144 @@
+/** An interrupt routine restores the registers of the code that it suspends.
+    With --xstack the routine saves them on the external stack when it has
+    __using or calls a function.
+
+    regbank: 0, 2
+    call: 0, 1
+ */
+#include <testfwk.h>
+
+#if defined(__SDCC_mcs51)
+#include <8052.h>
+
+#if {regbank}
+#define USING __using ({regbank})
+#else
+#define USING
+#endif
+
+__data unsigned char sp_before, sp_after;
+__data unsigned char spx_before, spx_after;
+__data unsigned char psw_after, a_after, b_after, dpl_after, dph_after;
+__data unsigned char r_after[8];
+__data unsigned char count_after;
+
+__data volatile unsigned char isr_count;
+__data volatile unsigned char isr_factor = 5;
+__xdata volatile unsigned int isr_product;
+
+#if {call}
+/* Changes each register that a function may change. */
+void
+changeRegisters (void)
+{
+  __asm
+	mov	r0, #0xa0
+	mov	r1, #0xa1
+	mov	r2, #0xa2
+	mov	r3, #0xa3
+	mov	r4, #0xa4
+	mov	r5, #0xa5
+	mov	r6, #0xa6
+	mov	r7, #0xa7
+	mov	dptr, #0xa8a9
+	mov	b, #0xaa
+	mov	a, #0xab
+	cpl	c
+  __endasm;
+}
+#endif
+
+/* Timer 2 interrupt routine. The product needs B, and the store needs DPTR. */
+void
+T2_isr (void) __interrupt (5) USING
+{
+  TF2 = 0;
+  isr_count++;
+  isr_product = isr_factor * isr_count;
+#if {call}
+  changeRegisters ();
+#endif
+}
+
+/* Loads each register with a value of its own, requests the interrupt, and
+   records the registers after the interrupt routine has returned. */
+void
+interrupted (void)
+{
+  __asm
+	mov	_sp_before, sp
+#ifdef __SDCC_USE_XSTACK
+	mov	_spx_before, spx
+#endif
+	mov	r0, #0x10
+	mov	r1, #0x11
+	mov	r2, #0x12
+	mov	r3, #0x13
+	mov	r4, #0x14
+	mov	r5, #0x15
+	mov	r6, #0x16
+	mov	r7, #0x17
+	mov	dptr, #0x2122
+	mov	b, #0x23
+	mov	a, #0x24
+	mov	psw, #0xe6
+	setb	_TF2
+	nop
+	nop
+	nop
+	mov	_psw_after, psw
+	mov	psw, #0x00
+	mov	_a_after, a
+	mov	_b_after, b
+	mov	_dpl_after, dpl
+	mov	_dph_after, dph
+	mov	_r_after, r0
+	mov	(_r_after + 1), r1
+	mov	(_r_after + 2), r2
+	mov	(_r_after + 3), r3
+	mov	(_r_after + 4), r4
+	mov	(_r_after + 5), r5
+	mov	(_r_after + 6), r6
+	mov	(_r_after + 7), r7
+	mov	_sp_after, sp
+#ifdef __SDCC_USE_XSTACK
+	mov	_spx_after, spx
+#endif
+	mov	_count_after, _isr_count
+  __endasm;
+}
+#endif
+
+void
+testInterruptRegisters (void)
+{
+#if defined(__SDCC_mcs51)
+  ET2 = 1;
+  EA = 1;
+  interrupted ();
+  ET2 = 0;
+
+  ASSERT (count_after == 1);
+  ASSERT (sp_after == sp_before);
+#ifdef __SDCC_USE_XSTACK
+  ASSERT (spx_after == spx_before);
+#endif
+  /* CY, AC, F0, OV, and F1 are set. A has even parity. */
+  ASSERT (psw_after == 0xe6);
+  ASSERT (a_after == 0x24);
+  ASSERT (b_after == 0x23);
+  ASSERT (dpl_after == 0x22);
+  ASSERT (dph_after == 0x21);
+  ASSERT (r_after[0] == 0x10);
+  ASSERT (r_after[1] == 0x11);
+  ASSERT (r_after[2] == 0x12);
+  ASSERT (r_after[3] == 0x13);
+  ASSERT (r_after[4] == 0x14);
+  ASSERT (r_after[5] == 0x15);
+  ASSERT (r_after[6] == 0x16);
+  ASSERT (r_after[7] == 0x17);
+  ASSERT (isr_product == 5);
+#else
+  ASSERT (1);
+#endif
+}
