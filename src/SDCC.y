@@ -143,7 +143,7 @@ static void checkTagKind (symbol *tag, int kind);
 %type <sym> member_declarator_list member_declaration member_declaration_list
 %type <sym> declaration init_declarator_list init_declarator simple_declaration
 %type <sym> declaration_list identifier_list
-%type <sym> kr_declaration kr_declaration_list
+%type <sym> kr_declaration kr_declaration_list kr_init_declarator_list
 %type <sym> declaration_after_statement
 %type <sym> declarator2_function_attributes if switch while do for critical
 %type <sym> addressmod
@@ -598,7 +598,15 @@ declaration_specifiers_
 
 init_declarator_list
    : init_declarator
-   | init_declarator_list ',' init_declarator      { $3->next = $1; $$ = $3;}
+   | init_declarator_list ','
+      {
+         /* The scope of an identifier includes the declarators that follow its own. The */
+         /* actions for typeof and &* and the lexer look up identifiers during the parse, */
+         /* so the declarator is added to the symbol table before the next one is parsed. */
+         /* $0 is the declaration_specifiers. */
+         $1 = beginDeclaratorScope ($<lnk>0, $1);
+      }
+     init_declarator      { $4->next = $1; $$ = $4;}
    ;
 
 init_declarator
@@ -3263,13 +3271,19 @@ declaration_list
 //  void f(x) [[attribute]] int x; {}
 // it would be unclear if the attribute applies to the type of f vs. the declaration of x.
 kr_declaration
-   : declaration_specifiers init_declarator_list ';'
+   : declaration_specifiers kr_init_declarator_list ';'
       {
          /* add the specifier list to the id */
          symbol *sym1 = prepareDeclarationSymbol (NULL, $1, $2);
          uselessDecl = true;
          $$ = sym1;
       }
+   ;
+
+// The declarators of parameters are not added to the symbol table here.
+kr_init_declarator_list
+   : init_declarator
+   | kr_init_declarator_list ',' init_declarator      { $3->next = $1; $$ = $3;}
    ;
 
 kr_declaration_list
