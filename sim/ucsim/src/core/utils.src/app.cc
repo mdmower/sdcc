@@ -332,7 +332,7 @@ cl_app::run_nogo(void)
   if (commander->input_avail())
     done = commander->proc_input();
   else if (dnow() - app_start_at > 2.0)
-    loop_delay();
+    commander->wait_input();
   if (sim->uc)
     sim->uc->touch();
   return done;

@@ -670,6 +670,14 @@ msleep(int msec)
   Sleep(msec);
 }
 
+/* Input on the files does not end the wait. */
+
+void
+wait_inputs(class cl_list *active, int msec)
+{
+  msleep(msec);
+}
+
 void
 loop_delay()
 {
