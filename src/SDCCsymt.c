@@ -1610,6 +1610,9 @@ addSymChain (symbol **symHead)
 
   for (sym = *symHead; sym; sym = sym->next)
     {
+      if (sym->isdeclared)
+        continue;
+
       changePointer (sym->type);
       checkTypeSanity (sym->etype, sym->name);
 #if 0
@@ -6393,6 +6396,9 @@ prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDecl
 
   for (sym1 = sym = reverseSyms (initDeclList); sym != NULL; sym = sym->next)
     {
+      if (sym->isdeclared)
+        continue;
+
       sym_link *lnk = copyLinkChain (declSpecs);
       sym_link *l0 = NULL, *l1 = NULL, *l2 = NULL;
       /* check illegal declaration */
@@ -6490,4 +6496,51 @@ prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDecl
     }
 
   return sym1;
+}
+
+/*-------------------------------------------------------------------*/
+/* beginDeclaratorScope - add the last declarator of a list that is  */
+/*                        in reverse order to the symbol table,      */
+/*                        before the declarators that follow it are  */
+/*                        parsed                                     */
+/*-------------------------------------------------------------------*/
+symbol *
+beginDeclaratorScope (sym_link *declSpecs, symbol *initDeclList)
+{
+  symbol *sym = initDeclList;
+  symbol *next = sym->next;
+  symbol *earlier;
+
+  /* The rules that use a declaration process typedef names before they call
+     addSymChain(), so these wait for the end of the declaration. */
+  if (IS_TYPEDEF (getSpec (declSpecs)))
+    return initDeclList;
+  for (earlier = next; earlier; earlier = earlier->next)
+    {
+      /* A declarator after a declarator that waits also waits, so that addSymChain()
+         gets these declarators in their order. */
+      if (!earlier->isdeclared)
+        return initDeclList;
+      /* addSymChain() takes the first of two declarators of one identifier out of the
+         list, so it needs both of them in one list. */
+      if (!strcmp (earlier->name, sym->name))
+        return initDeclList;
+    }
+
+  sym->next = NULL;
+  prepareDeclarationSymbol (NULL, declSpecs, sym);
+  /* The rule for an external declaration sets extern, which is the default for a
+     function at file scope, for the first declarator before it calls addSymChain().
+     A first declarator that is added here needs it now. */
+  if (!sym->level && !next && IS_FUNC (sym->type) && IS_SPEC (sym->etype) && !SPEC_STAT (sym->etype))
+    SPEC_EXTR (sym->etype) = 1;
+  addSymChain (&sym);
+  /* addSymChain() takes a symbol out of the list when it declares an identifier of
+     this block again. */
+  if (!sym)
+    return next;
+  sym->isdeclared = 1;
+  sym->next = next;
+
+  return initDeclList;
 }
