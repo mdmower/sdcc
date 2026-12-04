@@ -640,11 +640,26 @@ lnkarea(void)
 }
 
 /* sdld specific */
+/* Returns the number of the first clear bit of w after the lowest bit that is
+   set in both w and mask, or 32 when each bit after it is set */
+static
+a_uint skip_used(unsigned long w, unsigned long mask)
+{
+        a_uint k;
+
+        for (k = 0; k < 32 && !(w & mask & (1UL << k)); k++)
+                ;
+        for (; k < 32 && (w & (1UL << k)); k++)
+                ;
+        return k;
+}
+
+/* Returns the lowest address from start on where size addresses are unused */
 static
 a_uint find_empty_space(a_uint start, a_uint size, char *id, unsigned long *map, unsigned int map_size)
 {
-        a_uint i, j, k;
-        unsigned long mask, b;
+        a_uint i, j;
+        unsigned long mask;
         map_size /= sizeof(*map); /* Convert from bytes to number of elements */
 
         while (1) {
@@ -660,12 +675,7 @@ a_uint find_empty_space(a_uint start, a_uint size, char *id, unsigned long *map,
                 else {
                         while (i < j) {
                                 if (map[i] & mask) {
-                                        k = 32;
-                                        for (b=0x80000000; b!=0; b>>=1, k--) {
-                                                if (map[i] & b)
-                                                        break;
-					}
-                                        start = (a & ~0x1F) + k;
+                                        start = (a & ~0x1F) + skip_used(map[i], mask);
 					break;
 				}
                                 i++;
@@ -677,12 +687,7 @@ a_uint find_empty_space(a_uint start, a_uint size, char *id, unsigned long *map,
 
                         mask &= (1 << ((start + size) & 0x1F)) - 1;
                         if (i < map_size && map[i] & mask) {
-                                k = 32;
-                                for (b=0x80000000; b!=0; b>>=1, k--) {
-                                        if (map[i] & b)
-                                                break;
-				}
-                                start = (a & ~0x1F) + k;
+                                start = (a & ~0x1F) + skip_used(map[i], mask);
                                 continue;
 			}
                         break;
@@ -925,6 +930,9 @@ unsigned long xdatamap[131216];
 struct area *dseg_ap = NULL;
 a_uint dram_start = 0;
 a_uint iram_start = 0;
+/*The base address of the last relocatable code area that has one. The areas
+that follow it in link order are placed from this address on.*/
+static a_uint code_base = 0;
 
 /*The addresses from the start of the placement of a relocatable area in code
 or xdata to the end of the area*/
@@ -1056,6 +1064,10 @@ void lnkarea2 (void)
                                 ap->a_addr = rloc[locIndex];
 				ap->a_bset = 1;
 			}
+                        else if (locIndex == 1)
+                        {
+                                code_base = ap->a_addr;
+			}
 
                         addr = ap->a_addr;
                         rloc[locIndex] = lnksect2(ap, locIndex);
@@ -1102,11 +1114,10 @@ void lnkarea2 (void)
 		ap = ap->a_ap;
 	}
 
-        /*When a part of an area does not fit before addresses in use, the
-        space before them stays empty, because the areas that follow are
-        placed after that area. Count this space. An area with a base address
-        can be placed in it, so the count is made after each area has its
-        address.*/
+        /*When a part of an area does not fit before addresses in use, it is
+        placed after them. Count the space before them that stays empty. Parts
+        of the areas that follow and an area with a base address can be placed
+        in it, so the count is made after each area has its address.*/
         for (rp = ranges; rp; rp = rp->next)
         {
                 if (rp->locIndex == 1)
@@ -1126,11 +1137,39 @@ void lnkarea2 (void)
         if(sp_dseg_l!=NULL) sp_dseg_l->s_addr=dseg_ap->a_size;
 }
 
+/*Returns the lowest address from code_base on where size bytes of code memory
+are unused and outside each area that follows tap in link order and has a base
+address, so that this area can be placed at its base address.*/
+static
+a_uint find_code_space(struct area *tap, a_uint size)
+{
+        a_uint start, end;
+        struct area *xp;
+        struct areax *xxp;
+
+        start = find_empty_space(code_base, size, tap->a_id, codemap8051, sizeof (codemap8051));
+        for (xp = tap->a_ap; xp; xp = xp->a_ap)
+        {
+                if (!xp->a_bset || !(xp->a_flag & A_CODE))
+                        continue;
+                end = xp->a_addr;
+                for (xxp = xp->a_axp; xxp; xxp = xxp->a_axp)
+                        end += xxp->a_size;
+                if (start < end && xp->a_addr < start + size)
+                {
+                        start = find_empty_space(end, size, tap->a_id, codemap8051, sizeof (codemap8051));
+                        xp = tap;
+		}
+	}
+        return start;
+}
+
 a_uint lnksect2 (struct area *tap, int locIndex)
 {
-	a_uint size, addr;
+	a_uint size, addr, low;
 	struct areax *taxp;
         int j, k, ramlimit, ramstart;
+        int fill = 0;
         char fchar=' ', dchar='a';
         char ErrMsg[]="?ASlink-Error-Could not get %d consecutive byte%s"
                                   " in internal RAM for area %s.\n";
@@ -1191,6 +1230,10 @@ a_uint lnksect2 (struct area *tap, int locIndex)
         {
                 /**/ if(!strcmp(tap->a_id, "GSINIT"))
                         fchar='G';
+                /*HOME starts with the reset vector, the startup code runs
+                from GSINIT0 to GSFINAL, and XINIT is copied as one block. The
+                parts of the other areas do not depend on their order.*/
+                fill = strcmp(tap->a_id, "HOME") && strncmp(tap->a_id, "GS", 2) && strcmp(tap->a_id, "XINIT");
 	}
         else if (locIndex == 2)
         {
@@ -1444,6 +1487,21 @@ a_uint lnksect2 (struct area *tap, int locIndex)
                                         {
                                                 taxp->a_size = 256-(addr & 0xFF);
 					}
+                                        /*Place the part at the lowest address where it fits.
+                                        A part before it that did not fit before addresses
+                                        in use left space empty, so the address can be below
+                                        the end of that part.*/
+                                        if (fill)
+                                        {
+                                                low = find_code_space(tap, taxp->a_size);
+                                                allocate_space(low, taxp->a_size, tap->a_id, codemap8051, sizeof (codemap8051));
+                                                taxp->a_addr = low;
+                                                size += taxp->a_size;
+                                                if (low + taxp->a_size > addr)
+                                                        addr = low + taxp->a_size;
+                                                taxp = taxp->a_axp;
+                                                continue;
+					}
                                         //find next unused address now
                                         if (locIndex == 1)
                                         {
@@ -1475,6 +1533,12 @@ a_uint lnksect2 (struct area *tap, int locIndex)
         if (taxp)
         {
                 tap->a_addr = taxp->a_addr;
+	}
+        /*A part that is not placed in link order can have the lowest address*/
+        for (; fill && taxp; taxp = taxp->a_axp)
+        {
+                if (taxp->a_size && taxp->a_addr < tap->a_addr)
+                        tap->a_addr = taxp->a_addr;
 	}
 
         if ((tap->a_flag & A3_PAG) && (size > 256))
