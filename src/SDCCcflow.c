@@ -154,7 +154,14 @@ eBBSuccessors (ebbIndex * ebbi)
 	    }			/* no instructions in the block */
 	  /* could happen for dummy blocks */
 	  else
-	    addSuccessor (ebbs[i], ebbs[i + 1]);
+	    {
+	      int j = i + 1;
+
+	      while (ebbs[j] && ebbs[j]->noPath)
+		j++;
+
+	      addSuccessor (ebbs[i], ebbs[j]);
+	    }
 	}
 
       /* go thru all the instructions: if we find a */
