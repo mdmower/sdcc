@@ -1610,6 +1610,9 @@ addSymChain (symbol **symHead)
 
   for (sym = *symHead; sym; sym = sym->next)
     {
+      if (sym->isdeclared)
+        continue;
+
       changePointer (sym->type);
       checkTypeSanity (sym->etype, sym->name);
 #if 0
@@ -6388,6 +6391,9 @@ prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDecl
 
   for (sym1 = sym = reverseSyms (initDeclList); sym != NULL; sym = sym->next)
     {
+      if (sym->isdeclared)
+        continue;
+
       sym_link *lnk = copyLinkChain (declSpecs);
       sym_link *l0 = NULL, *l1 = NULL, *l2 = NULL;
       /* check illegal declaration */
@@ -6485,4 +6491,50 @@ prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDecl
     }
 
   return sym1;
+}
+
+/*-------------------------------------------------------------------*/
+/* beginDeclaratorScope - enter the head declarator of a reversed    */
+/*                        init-declarator list into the symbol table */
+/*                        before subsequent declarators are parsed   */
+/*-------------------------------------------------------------------*/
+symbol *
+beginDeclaratorScope (sym_link *declSpecs, symbol *initDeclList)
+{
+  symbol *sym = initDeclList;
+  symbol *next = sym->next;
+  symbol *earlier;
+
+  /* Enclosing declaration rules call allocVariables() on typedef names before
+     addSymChain(), so defer typedefs until the end of the declaration. */
+  if (IS_TYPEDEF (getSpec (declSpecs)))
+    return initDeclList;
+  for (earlier = next; earlier; earlier = earlier->next)
+    {
+      /* Once an earlier declarator has been deferred, defer this one too so
+         addSymChain() processes the remaining declarators in order. */
+      if (!earlier->isdeclared)
+        return initDeclList;
+      /* At file scope, when two declarators share a name, addSymChain() unlinks
+         the earlier symbol from the chain, so both symbols must stay in one list. */
+      if (!strcmp (earlier->name, sym->name))
+        return initDeclList;
+    }
+
+  sym->next = NULL;
+  prepareDeclarationSymbol (NULL, declSpecs, sym);
+  /* Match external_declaration: apply default extern to a non-static
+     file-scope function when it is the first declarator, before addSymChain()
+     checks it against any earlier declaration. */
+  if (!sym->level && !next && IS_FUNC (sym->type) && IS_SPEC (sym->etype) && !SPEC_STAT (sym->etype))
+    SPEC_EXTR (sym->etype) = 1;
+  addSymChain (&sym);
+  /* addSymChain() removes sym from the single-element chain when sym
+     redeclares an identifier already declared in this block. */
+  if (!sym)
+    return next;
+  sym->isdeclared = 1;
+  sym->next = next;
+
+  return initDeclList;
 }

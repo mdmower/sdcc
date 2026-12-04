@@ -342,6 +342,7 @@ typedef struct symbol
   unsigned udChked:1;               /* use def checking has been already done */
   unsigned generated:1;             /* code generated (function symbols only) */
   unsigned isinscope:1;             /* is in scope */
+  unsigned isdeclared:1;            /* already entered by beginDeclaratorScope() */
   unsigned anonunionalias:1;        /* promoted out of an anonymous union, but not part of
                                        its first alternative: aliases storage initialized
                                        through that alternative (set in promoteAnonStructs,
@@ -814,6 +815,7 @@ void convertArrayToPointerType (sym_link *);
 void leaveBlockScope (int block);
 void mergeKRDeclListIntoFuncDecl (symbol *funcDecl, symbol *kr_decls);
 symbol *prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDeclList);
+symbol *beginDeclaratorScope (sym_link *declSpecs, symbol *initDeclList);
 
 extern const char *nounName (sym_link *);     /* noun strings */
 extern void printFromToType (sym_link *, sym_link *);
