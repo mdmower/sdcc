@@ -803,6 +803,14 @@ iCodeFromeBBlock (eBBlock ** ebbs, int count)
             {
               if (!ic->mergedElsewhere)
                 werrorfl (ic->filename, ic->lineno, W_CODE_UNREACH);
+              /* the block is left out of the chain, so its iCodes */
+              /* must not stay in the def & use sets of their operands */
+              for (; ic; ic = ic->next)
+                {
+                  unsetDefsAndUses (ic);
+                  if (ic == ebbs[i]->ech)
+                    break;
+                }
               continue;
             }
         }

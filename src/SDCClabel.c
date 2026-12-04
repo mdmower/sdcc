@@ -558,7 +558,7 @@ labelUnreach (iCode *ic)
                   if (POINTER_SET (tic))
                     {
                       if (IS_SYMOP (IC_RESULT (tic)) && OP_USES (IC_RESULT (tic)))
-                        bitVectUnSetBit (OP_DEFS (IC_RESULT (tic)), tic->key);
+                        bitVectUnSetBit (OP_USES (IC_RESULT (tic)), tic->key);
                     }
                   else
                     {
