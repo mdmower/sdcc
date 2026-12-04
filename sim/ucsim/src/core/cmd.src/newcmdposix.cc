@@ -575,6 +575,16 @@ cl_commander::input_avail(void)
   return ret;
 }
 
+/* The main loop waits here while the simulation is stopped, until
+   input arrives on a console and for 100 ms at most. Call it after
+   input_avail() returned false. */
+
+void
+cl_commander::wait_input(void)
+{
+  wait_inputs(active_inputs, 100);
+}
+
 int
 cl_commander::proc_input(void)
 {
