@@ -3525,6 +3525,54 @@ getLeftResultType (ast * tree, RESULT_TYPE resultType)
 }
 
 /*-----------------------------------------------------------------*/
+/* checkCompLitInit - reports the diagnostics for TREE, which      */
+/*                    initializes the object of a compound literal */
+/*                    in an operand that is not evaluated. The     */
+/*                    initializer of a literal that is evaluated   */
+/*                    gets them from decorateType() and, when its  */
+/*                    iCode is generated, from checkTypes() and    */
+/*                    geniCodeCast()                               */
+/*-----------------------------------------------------------------*/
+static void
+checkCompLitInit (ast *tree)
+{
+  sym_link *ltype, *rtype;
+  bool lit;
+
+  if (!tree || !IS_AST_OP (tree))
+    return;
+
+  if (tree->opval.op == NULLOP)
+    {
+      checkCompLitInit (tree->left);
+      checkCompLitInit (tree->right);
+      return;
+    }
+
+  if (tree->opval.op != '=')
+    return;
+
+  /* initAggregates() has decorated the assignments to elements and members,
+     and resolveIvalSym() has decorated the value for a scalar. */
+  tree = decorateType (tree, RESULT_TYPE_NONE, true);
+  if (!IS_AST_OP (tree) || tree->opval.op != '=' || tree->isError || !tree->left || !tree->right ||
+      tree->right->isError || !LTYPE (tree) || !RTYPE (tree))
+    return;
+
+  ltype = LTYPE (tree);
+  rtype = RTYPE (tree);
+  lit = IS_AST_LIT_VALUE (tree->right);
+  filename = tree->filename;
+  lineno = tree->lineno;
+
+  if (IS_INTEGRAL (ltype) && lit && IS_LITERAL (rtype) && checkConstantRange (ltype, rtype, '=', false) == CCR_OVL)
+    werror (W_LIT_OVERFLOW);
+
+  if (compareType (ltype, rtype, false) == -1 && !IS_VOID (rtype) && !(lit && !IS_PTR (ltype) && !IS_PTR (rtype)))
+    checkPtrCast (ltype, rtype, true, lit && !AST_FLOAT_VALUE (tree->right));
+}
+
+/*-----------------------------------------------------------------*/
 /* placeCompLitInit - puts INIT, which initializes the object SYM  */
 /*                    of a compound literal, in front of the       */
 /*                    statement or expression in TREE that         */
@@ -3562,9 +3610,11 @@ placeCompLitInit (ast **place, long op, ast *tree, symbol *sym, ast *init)
       case SIZEOF:
       case COUNTOF:
         /* The operand is not evaluated, so a literal in it needs neither its value
-           nor its object. The stack frame keeps the space of an object on the stack. */
+           nor its object. Its initializer gets the diagnostics only. The stack frame
+           keeps the space of an object on the stack. */
         if (!astHasSymbol (tree->right, sym))
           return false;
+        checkCompLitInit (init);
         if (!sym->onStack)
           deleteFromSeg (sym);
         return true;
@@ -4746,7 +4796,13 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
     if (dtr != tree->right)
       tree->right = dtr;
     if ((dtl && dtl->isError) || (dtr && dtr->isError))
-      return tree;
+      {
+        /* The value of a comma operator is its right operand, so an error in that
+           operand is an error in this node. */
+        if (tree->opval.op == ',' && dtr && dtr->isError)
+          goto errorTreeReturn;
+        return tree;
+      }
   }
 
   /* depending on type of operator do */
