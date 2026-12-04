@@ -479,6 +479,7 @@ int summary2(struct area * areap)
     unsigned int spare_begin = 0, spare_size = 0;
 
     struct area * xp;
+    struct areax * xxp;
     struct area * xstack_xp = NULL;
     FILE * of;
 
@@ -529,6 +530,12 @@ int summary2(struct area * areap)
                     Rom.Start = xp->a_addr;
                 if (xp->a_addr + xp->a_size > Rom.End)
                     Rom.End = xp->a_addr + xp->a_size;
+                /*Parts of a code area may be non-adjacent, so check each part's end.*/
+                for (xxp = xp->a_axp; xxp; xxp = xxp->a_axp)
+                {
+                    if (xxp->a_size && xxp->a_addr + xxp->a_size > Rom.End)
+                        Rom.End = xxp->a_addr + xxp->a_size;
+                }
             }
         }
 
