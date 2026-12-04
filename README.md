@@ -10,6 +10,28 @@ for SDCC's maintainers. The report has the commits of this fork as patches for t
 The fixes were written with an AI coding assistant (Claude), which the owner of this repository
 directed. SDCC's maintainers have not reviewed them.
 
+## Releases
+
+The [Releases](https://github.com/mdmower/sdcc/releases) page has archives of the compiler for
+Linux x86-64 and Windows x86-64.
+
+Versions like `4.6.5-r17322-94-g5fdabcb37` are described by:
+
+1. Upstream SDCC's version number (`4.6.5`)
+2. Upstream trunk revision (`r17322`)
+3. Number of commits added after upstream trunk (`94`)
+4. Hash of the last commit (`g5fdabcb37`)
+
+`sdcc --version` prints similar information: `4.6.5/mdmower-5fdabcb37 #17322`.
+
+To install a release, extract the archive to any directory and add its `bin` directory to `PATH`.
+sdcc searches for headers and libraries relative to its own location. The Linux programs are linked
+statically; they do not depend on a distribution's libraries.
+
+The archives support every port. They do not include the manual, which is available at: 
+https://sdcc.sourceforge.net/doc/sdccman.pdf. The pic14 and pic16 ports need gputils, as they do
+with upstream SDCC's releases.
+
 ## Commits
 
 Commit subjects start with the tracker and the ticket number, such as `[bugs #3903]`. Commits
@@ -32,6 +54,9 @@ your own commits on another branch, because the reset discards them.
 The tags `archive/rNNNNN` are permanent. Each one is the head of `main` before a synchronization,
 where rNNNNN is the trunk revision that this head was based on. Use these tags in links that have
 to stay valid.
+
+Each release has a tag with the release's name. These tags are permanent too, so the source of a
+release stays available after `main` is rebased.
 
 ## Building
 
