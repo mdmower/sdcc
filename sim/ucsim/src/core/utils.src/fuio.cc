@@ -89,14 +89,17 @@ void deb(const char *format, ...)
 
 cl_io::cl_io(): cl_f()
 {
+  read_failed= false;
 }
 
 cl_io::cl_io(chars fn, chars mode): cl_f(fn, mode)
 {
+  read_failed= false;
 }
 
 cl_io::cl_io(int the_server_port): cl_f(the_server_port)
 {
+  read_failed= false;
 }
 
 int
@@ -221,7 +224,7 @@ cl_io::check_dev(void)
 	    return ret;
 	  if (ret)
 	    {
-	      pick();
+	      read_failed= pick() < 0;
 	    }
 	  return last_used != first_free;
 	}
@@ -437,6 +440,46 @@ check_inputs(class cl_list *active, class cl_list *avail)
         }
     }
   return ret;
+}
+
+// Block in select() for up to msec milliseconds until an active descriptor
+// becomes readable. Call only after check_inputs() returns false, since
+// already-buffered input will not wake select().
+
+void
+wait_inputs(class cl_list *active, int msec)
+{
+  struct timeval tv;
+  fd_set s;
+  int i, m= -1;
+
+  FD_ZERO(&s);
+  if (active)
+    for (i= 0; i < active->count; i++)
+      {
+	class cl_io *fio= (class cl_io *)active->at(i);
+	switch (fio->type)
+	  {
+	  case F_CHAR:
+	  case F_SOCKET:
+	  case F_LISTENER:
+	  case F_PIPE:
+	    // Skip descriptors where read() failed; select() still marks
+	    // them readable and would return immediately without waiting.
+	    if (fio->file_id >= 0 && !fio->read_failed)
+	      {
+		FD_SET(fio->file_id, &s);
+		if (fio->file_id > m)
+		  m= fio->file_id;
+	      }
+	    break;
+	  default:
+	    break;
+	  }
+      }
+  tv.tv_sec= msec/1000;
+  tv.tv_usec= (msec%1000)*1000;
+  select(m+1, &s, NULL, NULL, &tv);
 }
 
 void

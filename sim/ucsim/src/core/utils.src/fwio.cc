@@ -670,6 +670,14 @@ msleep(int msec)
   Sleep(msec);
 }
 
+// Sleep for the full timeout without waking on input.
+
+void
+wait_inputs(class cl_list *active, int msec)
+{
+  msleep(msec);
+}
+
 void
 loop_delay()
 {

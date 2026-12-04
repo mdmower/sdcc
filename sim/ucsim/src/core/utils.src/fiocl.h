@@ -237,6 +237,7 @@ extern int srv_accept(class cl_f *listen_io,
 		      class cl_f **fin, class cl_f **fout);
 
 extern bool check_inputs(class cl_list *active, class cl_list *avail);
+extern void wait_inputs(class cl_list *active, int msec);
 
 extern void msleep(int msec);
 extern void loop_delay();
