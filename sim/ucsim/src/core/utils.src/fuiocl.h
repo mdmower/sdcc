@@ -44,6 +44,8 @@ class cl_io: public cl_f
  protected:
   struct termios saved_attributes;
  public:
+  bool read_failed; // check_dev() could not read the file
+ public:
   virtual enum file_type determine_type(void);
   virtual int close(void);
   virtual void changed(void);
