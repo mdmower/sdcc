@@ -2063,7 +2063,13 @@ killiCode (eBBlock **ebbs, int i, int count, iCode *ic)
   /* and defset of the block */
   bitVectUnSetBit (ebbs[i]->defSet, ic->key);
 
-  if (ic->result)
+  if (POINTER_SET (ic))
+    {
+      /* POINTER_SET uses ic->result, which may be a literal address. */
+      if (IS_SYMOP (ic->result))
+        bitVectUnSetBit (OP_USES (ic->result), ic->key);
+    }
+  else if (ic->result)
     bitVectUnSetBit (OP_DEFS (ic->result), ic->key);
 
   /* If this is the last of a register equivalent, */
