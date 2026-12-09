@@ -2483,7 +2483,7 @@ geniCodeSubtract (operand * left, operand * right, RESULT_TYPE resultType)
       if (IS_LITERAL (letype) && IS_LITERAL (retype) && left->isLiteral && right->isLiteral)
         return operandFromValue (valMinus (OP_VALUE (left), OP_VALUE (right), true), false);
 
-      resType = copyLinkChain (IS_ARRAY (ltype) ? ltype->next : ltype);
+      resType = copyLinkChain (ltype);
       if (IS_SPEC (resType->next))
         SPEC_OPTIONAL (resType->next) = false;
       else
