@@ -2097,10 +2097,19 @@ killiCode (eBBlock **ebbs, int i, int count, iCode *ic)
       /* and change the operator instead */
       ic->op = DUMMY_READ_VOLATILE;
       /* keep only the volatile operands */
+      /* and remove the usage for the others */
       if (!volLeft)
-        ic->left = NULL;
+        {
+          if (IS_SYMOP (ic->left))
+            bitVectUnSetBit (OP_USES (ic->left), ic->key);
+          ic->left = NULL;
+        }
       if (!volRight)
-        ic->right = NULL;
+        {
+          if (IS_SYMOP (ic->right))
+            bitVectUnSetBit (OP_USES (ic->right), ic->key);
+          ic->right = NULL;
+        }
     }
   else
     {
