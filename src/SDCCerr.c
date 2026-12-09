@@ -831,6 +831,8 @@ struct
      "identifier with linkage cannot have variably modified type", 0},
   {E_VMT_MEMBER, ERROR_LEVEL_ERROR,
      "structure or union member cannot have variably modified type", 0},
+  {W_INLINE_ASM_PARM, ERROR_LEVEL_WARNING,
+     "inline function '%s' contains assembler code, and its C code does not read parameter '%s'; the calling convention does not apply where the function is inlined", 0},
 };
 
 /* -------------------------------------------------------------------------------
