@@ -519,6 +519,7 @@ typename boost::graph_traits<G_t>::vertex_descriptor split_edge(T_t &T, G_t &G, 
   IC_RESULT(newic) = tmpop;
   newic->filename = ic->filename;
   newic->lineno = ic->lineno;
+  newic->inlined = ic->inlined;
   newic->prev = G[boost::source(e, G)].ic;
   newic->next = G[boost::target(e, G)].ic;
   newic->count = G[boost::source(e, G)].ic->count;

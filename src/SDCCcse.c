@@ -1421,6 +1421,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
               IC_RESULT (newic) = IC_LEFT (ic);
               newic->filename = ic->filename;
               newic->lineno = ic->lineno;
+              newic->inlined = ic->inlined;
               hTabAddItem (&iCodehTab, newic->key, newic);
               addiCodeToeBBlock (ebp, newic, ic->next);
             }
@@ -1452,6 +1453,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
                   IC_RESULT (newic) = IC_LEFT (ic);
                   newic->filename = ic->filename;
                   newic->lineno = ic->lineno;
+                  newic->inlined = ic->inlined;
                   hTabAddItem (&iCodehTab, newic->key, newic);
                   addiCodeToeBBlock (ebp, newic, ic->next);
                 }
@@ -1503,6 +1505,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
               IC_RESULT (newic) = IC_LEFT (ic);
               newic->filename = ic->filename;
               newic->lineno = ic->lineno;
+              newic->inlined = ic->inlined;
               hTabAddItem (&iCodehTab, newic->key, newic);
               addiCodeToeBBlock (ebp, newic, ic->next);
             }
@@ -1561,6 +1564,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
                   IC_RESULT (newic) = IC_LEFT (ic);
                   newic->filename = ic->filename;
                   newic->lineno = ic->lineno;
+                  newic->inlined = ic->inlined;
                   hTabAddItem (&iCodehTab, newic->key, newic);
                   addiCodeToeBBlock (ebp, newic, ic->next);
                 }
@@ -1582,6 +1586,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
               IC_RESULT (newic) = IC_LEFT (ic);
               newic->filename = ic->filename;
               newic->lineno = ic->lineno;
+              newic->inlined = ic->inlined;
               hTabAddItem (&iCodehTab, newic->key, newic);
               addiCodeToeBBlock (ebp, newic, ic->next);
 
@@ -1589,6 +1594,7 @@ algebraicOpts (iCode *ic, eBBlock *ebp)
               IC_RESULT (newic) = IC_LEFT (ic);
               newic->filename = ic->filename;
               newic->lineno = ic->lineno;
+              newic->inlined = ic->inlined;
               hTabAddItem (&iCodehTab, newic->key, newic);
               addiCodeToeBBlock (ebp, newic, ic->next);
             }
