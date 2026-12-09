@@ -821,6 +821,8 @@ struct
      "initialiser for constexpr integer object is not an integer constant expression", 0},
   {W_NULL_TO_NONOPTIONAL, ERROR_LEVEL_WARNING,
      "null pointer constant converted to a pointer whose referenced type is not '_Optional'-qualified", 1},
+  {W_INLINE_ASM_PARM, ERROR_LEVEL_WARNING,
+     "inline function '%s' contains assembler code, and its C code does not read parameter '%s'; the calling convention does not apply where the function is inlined", 0},
 };
 
 /* -------------------------------------------------------------------------------

@@ -407,6 +407,7 @@ enum {
   E_SIZEOF_FUNCTION            = 376, // sizeof applied to a function type
   E_CONSTEXPR_INTEGER          = 377, // constexpr integer requires integer constant expression
   W_NULL_TO_NONOPTIONAL        = 378, // null pointer constant converted to a pointer whose referenced type is not '_Optional'-qualified
+  W_INLINE_ASM_PARM            = 379, // inline function contains assembler code and has a parameter that its C code does not read
 
   // If you get a merge conflict here, some #pragma disable_warning in support/valdiag and support/regression will likely need to be adapted to the resolution. Check there!
 
