@@ -162,6 +162,7 @@ cnvToFcall (iCode * ic, eBBlock * ebp)
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (left))
           OP_USES (left) = bitVectSetBit (OP_USES (left), newic->key);
 
@@ -180,6 +181,7 @@ cnvToFcall (iCode * ic, eBBlock * ebp)
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (right))
           OP_USES (right) = bitVectSetBit (OP_USES (right), newic->key);
     }
@@ -200,6 +202,7 @@ cnvToFcall (iCode * ic, eBBlock * ebp)
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (right))
           OP_USES (right) = bitVectSetBit (OP_USES (right), newic->key);
 
@@ -217,6 +220,7 @@ cnvToFcall (iCode * ic, eBBlock * ebp)
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (left))
         OP_USES (left) = bitVectSetBit (OP_USES (left), newic->key);
     }
@@ -227,6 +231,7 @@ cnvToFcall (iCode * ic, eBBlock * ebp)
   OP_DEFS (IC_RESULT (newic)) = bitVectSetBit (OP_DEFS (IC_RESULT (newic)), newic->key);
   newic->filename = filename;
   newic->lineno = lineno;
+  newic->inlined = ic->inlined;
   newic->parmBytes += bytesPushed;
   ebp->hasFcall = 1;
   if (currFunc)
@@ -277,6 +282,7 @@ prependCast (iCode *ic, operand *op, sym_link *type, eBBlock *ebb)
   OP_USES (IC_RESULT (newic)) = bitVectSetBit (OP_USES (IC_RESULT (newic)), ic->key);
   newic->filename = ic->filename;
   newic->lineno = ic->lineno;
+  newic->inlined = ic->inlined;
 
   addiCodeToeBBlock (ebb, newic, ic);
 
@@ -303,6 +309,7 @@ appendCast (iCode *ic, sym_link *type, eBBlock *ebb)
   bitVectSetBit (OP_USES (IC_RESULT (ic)), newic->key);
   newic->filename = ic->filename;
   newic->lineno = ic->lineno;
+  newic->inlined = ic->inlined;
   addiCodeToeBBlock (ebb, newic, ic->next);
 }
 
@@ -387,6 +394,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = linenno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -406,6 +414,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = linenno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -437,6 +446,7 @@ found:
   addiCodeToeBBlock (ebp, newic, ip);
   newic->filename = filename;
   newic->lineno = linenno;
+  newic->inlined = ic->inlined;
   if (IS_SYMOP (IC_RESULT (ic)))
     OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), newic->key);
 }
@@ -493,6 +503,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = linenno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -512,6 +523,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = linenno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -543,6 +555,7 @@ found:
   addiCodeToeBBlock (ebp, newic, ip);
   newic->filename = filename;
   newic->lineno = linenno;
+  newic->inlined = ic->inlined;
   if (IS_SYMOP (IC_RESULT (ic)))
     OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), newic->key);
 }
@@ -616,6 +629,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -635,6 +649,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -666,6 +681,7 @@ found:
   addiCodeToeBBlock (ebp, newic, ip);
   newic->filename = filename;
   newic->lineno = lineno;
+  newic->inlined = ic->inlined;
   if (IS_SYMOP (IC_RESULT (ic)))
     OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), newic->key);
 }
@@ -730,6 +746,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -749,6 +766,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (IC_RIGHT (ic)))
           OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), newic->key);
     }
@@ -780,6 +798,7 @@ found:
   addiCodeToeBBlock (ebp, newic, ip);
   newic->filename = filename;
   newic->lineno = lineno;
+  newic->inlined = ic->inlined;
   if (IS_SYMOP (IC_RESULT (ic)))
     OP_DEFS (IC_RESULT (ic)) = bitVectSetBit (OP_DEFS (IC_RESULT (ic)), newic->key);
 }
@@ -1090,6 +1109,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (left))
         OP_USES (left) = bitVectSetBit (OP_USES (left), newic->key);
 
@@ -1108,6 +1128,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (right))
         OP_USES (right) = bitVectSetBit (OP_USES (right), newic->key);
     }
@@ -1128,6 +1149,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (right))
         OP_USES (right) = bitVectSetBit (OP_USES (right), newic->key);
 
@@ -1145,6 +1167,7 @@ found:
       addiCodeToeBBlock (ebp, newic, ip);
       newic->filename = filename;
       newic->lineno = lineno;
+      newic->inlined = ic->inlined;
       if (IS_SYMOP (left))
         OP_USES (left) = bitVectSetBit (OP_USES (left), newic->key);
     }
@@ -1156,6 +1179,7 @@ found:
   OP_DEFS (IC_RESULT (newic)) = bitVectSetBit (OP_DEFS (IC_RESULT (newic)), newic->key);
   newic->filename = filename;
   newic->lineno = lineno;
+  newic->inlined = ic->inlined;
   newic->parmBytes+=bytesPushed; // to clear the stack after the call
   ebp->hasFcall = 1;
   if (currFunc)
@@ -1729,6 +1753,7 @@ separateAddressSpaces (eBBlock **ebbs, int count)
             {
               newic->filename = ic->filename;
               newic->lineno = ic->lineno;
+              newic->inlined = ic->inlined;
               hTabAddItem (&iCodehTab, newic->key, newic);
               addiCodeToeBBlock (ebbs[i], newic, iic);
             }
@@ -1805,6 +1830,7 @@ switchAddressSpaceAt (iCode *ic, const symbol *const addrspace)
   IC_RESULT (newic) = newiTempOperand (newVoidLink (), 1);
   newic->filename = ic->filename;
   newic->lineno = ic->lineno;
+  newic->inlined = ic->inlined;
 
   newic->next = ic;
   newic->prev = ic->prev;
@@ -2840,6 +2866,7 @@ optimize:
                       OP_USES (IC_LEFT (ic)) = bitVectSetBit (OP_USES (IC_LEFT (ic)), ic->key);
                       newic->filename = ic->filename;
                       newic->lineno = ic->lineno;
+                      newic->inlined = ic->inlined;
                       addiCodeToeBBlock (ebbs[i], newic, ic);
                     }
                   else
@@ -2859,6 +2886,7 @@ optimize:
                       OP_USES (IC_RIGHT (ic)) = bitVectSetBit (OP_USES (IC_RIGHT (ic)), ic->key);
                       newic->filename = ic->filename;
                       newic->lineno = ic->lineno;
+                      newic->inlined = ic->inlined;
                       addiCodeToeBBlock (ebbs[i], newic, ic);
                     }
                   else if (ic->op != LEFT_OP && ic->op != UNARYMINUS)
