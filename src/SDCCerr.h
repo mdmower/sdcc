@@ -414,6 +414,7 @@ enum {
   E_VLA_COMPOUND_LITERAL       = 382, // compound literal cannot have variable length array type
   E_VMT_LINKAGE                 = 383, // identifier with linkage cannot have variably modified type
   E_VMT_MEMBER                  = 384, // structure or union member cannot have variably modified type
+  W_INLINE_ASM_PARM             = 385, // inline function contains assembler code and has a parameter that its C code does not read
   // If you get a merge conflict here, some #pragma disable_warning in support/valdiag and support/regression will likely need to be adapted to the resolution. Check there!
 
   // don't touch this!
