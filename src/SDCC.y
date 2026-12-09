@@ -2655,6 +2655,16 @@ external_declaration
         }
    | declaration
         {
+          /* Function declarations with inline and without extern do
+           * not require an external definition. The last declarator
+           * is not in the symbol table yet, so it has inline and
+           * extern as the declaration has them.
+           */
+          symbol *last = $1;
+          while (last && last->next)
+            last = last->next;
+          bool inlineDecl = last && IS_INLINE (last->etype) && !IS_EXTERN (last->etype);
+
           ignoreTypedefType = 0;
           if ($1 && $1->type && IS_FUNC($1->type))
             {
@@ -2681,6 +2691,8 @@ external_declaration
           if (!($1 && $1->type && IFFUNC_ISBUILTIN ($1->type)))
             allocVariables ($1);
           cleanUpLevel (SymbolTab, 1);
+          if (!inlineDecl)
+            createExternalDefinition ($1);
         }
    | addressmod
         {

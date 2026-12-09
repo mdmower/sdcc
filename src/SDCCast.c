@@ -8516,7 +8516,9 @@ fixupInline (ast *tree, long level, const set *actualArgs)
 
   tree->level = level;
   tree->block = currBlockno;
-  tree->inlined = 1;
+  /* The tree from createExternalDefinition() stays a function body and does not have a return label */
+  if (inlineState.retlab)
+    tree->inlined = 1;
 
   /* Update symbols */
   if (IS_AST_VALUE (tree) && tree->opval.val->sym)
@@ -8546,7 +8548,7 @@ fixupInline (ast *tree, long level, const set *actualArgs)
 
   /* Replace RETURN with optional assignment and a GOTO to the end */
   /* of the inlined function */
-  if (tree->type == EX_OP && tree->opval.op == RETURN)
+  if (tree->type == EX_OP && tree->opval.op == RETURN && inlineState.retlab)
     {
       ast *assignTree = NULL;
       ast *gotoTree;
@@ -8766,7 +8768,8 @@ expandInlineFuncs (ast * tree, ast * block)
           /*     retlab:                                               */
           /*   }                                                       */
           /* }                                                         */
-          args = FUNC_ARGS (func->type);
+          /* Declarations after the definition can have other parameter names */
+          args = FUNC_ARGS (func->funcDef->type);
           argIndex = 0;
 
           for (; args; args = args->next, argIndex++)
@@ -8967,6 +8970,7 @@ createFunction (symbol * name, ast * body)
   noLineno++;
 
   name->lastLine = lexLineno;
+  name->funcDef = name;
   currFunc = name;
 
   /* set the stack pointer */
@@ -8996,7 +9000,9 @@ createFunction (symbol * name, ast * body)
     werrorfl (name->fileDef, name->lineDef, W_INLINE_NAKED, name->name);
 
   inlineState.count = 0;
-  expandInlineFuncs (body, NULL);
+  /* The body from createExternalDefinition() is a copy of funcTree, where the calls of inline functions are expanded already */
+  if (!name->funcTree)
+    expandInlineFuncs (body, NULL);
 
   gatherImplicitVariables (body, NULL); /* move implicit variables into blocks */
 
@@ -9101,6 +9107,57 @@ skipall:
   istack->syms = NULL;
   currFunc = NULL;
   return NULL;
+}
+
+/*-----------------------------------------------------------------*/
+/* createExternalDefinition - generate the code of the inline      */
+/*                  functions in a chain of declarations that      */
+/*                  require an external definition, when the       */
+/*                  definition before them did not get code        */
+/*-----------------------------------------------------------------*/
+void
+createExternalDefinition (symbol *decl)
+{
+  for (; decl && !fatalError; decl = decl->next)
+    {
+      symbol *name = findSym (SymbolTab, NULL, decl->name);
+      symbol *def;
+      ast *funcTree, *body;
+      value *args;
+      char *savedFilename = lexFilename;
+      int savedLineno = lexLineno;
+
+      if (!name || !IS_FUNC (name->type) || !name->funcTree || name->generated)
+        continue;
+
+      /* The declaration's symbol replaced the definition's symbol in the symbol table */
+      def = name->funcDef;
+      FUNC_ARGS (name->type) = FUNC_ARGS (def->type);
+      name->fileDef = def->fileDef;
+      name->lineDef = def->lineDef;
+
+      for (args = FUNC_ARGS (name->type); args; args = args->next)
+        if (args->sym)
+          {
+            /* createFunction() put the register parameters in a segment when it processed the definition */
+            deleteFromSeg (args->sym);
+            addSym (SymbolTab, args->sym, args->sym->name, args->sym->level, args->sym->block, false);
+          }
+
+      /* Add the body's symbols and labels to their tables again */
+      funcTree = name->funcTree;
+      body = copyAst (funcTree);
+      inlineState.retlab = NULL;
+      fixupInline (body, 0, NULL);
+
+      /* createFunction() takes the location of the function's end from the lexer */
+      lexFilename = (char *) def->fileDef;
+      lexLineno = def->lastLine;
+      createFunction (name, body);
+      lexFilename = savedFilename;
+      lexLineno = savedLineno;
+      name->funcTree = funcTree;
+    }
 }
 
 #define INDENT(x,f) do { fprintf (f, "%s:%d:", tree->filename, tree->lineno); fprintf (f, "%*s", (x) & 0xff, ""); } while (0)
