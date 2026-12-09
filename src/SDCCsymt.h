@@ -412,6 +412,8 @@ typedef struct symbol
   struct sym_link *etype;           /* last link to declarator chain */
   struct symbol *next;              /* crosslink to next symbol   */
   struct symbol *localof;           /* local variable of which function */
+  struct symbol *staticdef;         /* static object of an inline function: its symbol in the
+                                       function definition, also in the copies of the symbol */
   struct initList *ival;            /* ptr to initializer if any  */
   struct bitVect *defs;             /* bit vector for definitions */
   struct bitVect *uses;             /* bit vector for uses        */

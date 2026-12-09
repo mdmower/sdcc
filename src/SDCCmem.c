@@ -924,6 +924,17 @@ allocLocal (symbol *sym)
   /* if this is a static variable */
   if (IS_STATIC (sym->etype))
     {
+      /* The body of an inline function declares this object again where it is
+         inlined. The symbol of the function definition has the space and the
+         initial value. */
+      if (sym->staticdef && sym->staticdef != sym)
+        {
+          sym->ival = NULL;
+          if (!(FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type))))
+            sym->staticdef->allocreq = 1;
+          return;
+        }
+
       allocGlobal (sym);
       // Do not require allocated space for static variables in inline function definitions for which no code will be emitted. Allocated space will be requested if and where it gets inlined.
       sym->allocreq = !(currFunc && FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type)));
