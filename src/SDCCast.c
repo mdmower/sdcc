@@ -8963,6 +8963,48 @@ markInlineStatics (ast * tree)
   markInlineStatics (tree->right);
 }
 
+/*-----------------------------------------------------------------*/
+/* astHasInlineAsm - return true if the ast has inline assembler   */
+/*                   code                                          */
+/*-----------------------------------------------------------------*/
+static bool
+astHasInlineAsm (ast * tree)
+{
+  if (!IS_AST_OP (tree))
+    return false;
+
+  if (tree->opval.op == INLINEASM)
+    return true;
+
+  return astHasInlineAsm (tree->left) || astHasInlineAsm (tree->right);
+}
+
+/*-----------------------------------------------------------------*/
+/* astUsesParm - return true if the ast uses the parameter. Casts  */
+/*               of the parameter to void are not uses. The        */
+/*               symbols of the ast must be resolved.              */
+/*-----------------------------------------------------------------*/
+static bool
+astUsesParm (ast * tree, symbol * parm)
+{
+  if (!tree || IS_AST_LINK (tree))
+    return false;
+
+  if (IS_AST_VALUE (tree))
+    return AST_SYMBOL (tree) == parm;
+
+  if (IS_AST_OP (tree) && tree->opval.op == CAST && tree->left && IS_AST_LINK (tree->left) &&
+      IS_VOID (tree->left->opval.lnk) && IS_AST_SYM_VALUE (tree->right))
+    return false;
+
+  if (IS_FOR_STMT (tree) &&
+      (astUsesParm (AST_FOR (tree, initExpr), parm) || astUsesParm (AST_FOR (tree, condExpr), parm) ||
+       astUsesParm (AST_FOR (tree, loopExpr), parm)))
+    return true;
+
+  return astUsesParm (tree->left, parm) || astUsesParm (tree->right, parm);
+}
+
 /*------------------------------------------------------------*/
 /* createFunctionDecl - Handle all of a function declaration  */
 /*                      except for the function body.         */
@@ -9036,6 +9078,7 @@ createFunction (symbol * name, ast * body)
   int stack = 0;
   sym_link *fetype;
   iCode *piCode = NULL;
+  bool asmParms = false;
 
   if (!name)
     return NULL;
@@ -9085,7 +9128,11 @@ createFunction (symbol * name, ast * body)
   inlineState.count = 0;
   /* The body from createExternalDefinition() is a copy of funcTree, where the calls of inline functions are expanded already */
   if (!name->funcTree)
-    expandInlineFuncs (body, NULL);
+    {
+      /* The test is for the function's own assembler code, before expandInlineFuncs() adds the code of other inline functions */
+      asmParms = FUNC_ISINLINE (name->type) && !IFFUNC_HASVARARGS (name->type) && astHasInlineAsm (body);
+      expandInlineFuncs (body, NULL);
+    }
 
   gatherImplicitVariables (body, NULL); /* move implicit variables into blocks */
 
@@ -9111,6 +9158,19 @@ createFunction (symbol * name, ast * body)
   SNPRINTF (name->rname, sizeof (name->rname), "%s%s", port->fun_prefix, name->name);
 
   body = resolveSymbols (body); /* resolve the symbols */
+
+  /* Calls that expandInlineFuncs() replaces with the function's body do not pass arguments by
+     the calling convention. Only assembler code can use parameters that C code does not read,
+     and that code cannot get the arguments at such calls. */
+  if (asmParms)
+    {
+      value *args;
+
+      for (args = FUNC_ARGS (name->type); args; args = args->next)
+        if (args->sym && !astUsesParm (body, args->sym))
+          werrorfl (name->fileDef, name->lineDef, W_INLINE_ASM_PARM, name->name, args->sym->name);
+    }
+
   body = decorateType (body, RESULT_TYPE_NONE, true); /* propagateType & do semantic checks */
 
   /* save the stack information */
