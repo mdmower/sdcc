@@ -460,6 +460,7 @@ addiCodeToeBBlock (eBBlock *ebp, iCode *ic, iCode *ip)
     {
       ic->filename = ip->filename;
       ic->lineno = ip->lineno;
+      ic->inlined = ip->inlined;
       ic->eBBlockNum = ip->eBBlockNum;
       ic->prev = ip->prev;
       ip->prev = ic;
@@ -490,6 +491,7 @@ addiCodeToeBBlock (eBBlock *ebp, iCode *ic, iCode *ip)
     {
       ic->filename = ebp->ech->filename;
       ic->lineno = ebp->ech->lineno;
+      ic->inlined = ebp->ech->inlined;
       ic->prev = ebp->ech->prev;
       ebp->ech->prev = ic;
       ic->next = ebp->ech;
@@ -525,6 +527,7 @@ addiCodeToeBBlock (eBBlock *ebp, iCode *ic, iCode *ip)
       ipoint = ebp->ech;
       ic->filename = ipoint->filename;
       ic->lineno = ipoint->lineno;
+      ic->inlined = ipoint->inlined;
       ic->prev = ipoint->prev;
       ipoint->prev = ic;
       ic->next = ipoint;
@@ -664,6 +667,7 @@ iCodeBreakDown (iCode * ic)
               ebbs[j]->sch = ebbs[j]->ech = newiCodeLabelGoto (LABEL, preHeaderLabel);
               ebbs[j]->sch->filename = destBlock->sch->filename;
               ebbs[j]->sch->lineno = destBlock->sch->lineno;
+              ebbs[j]->sch->inlined = destBlock->sch->inlined;
             }
         }
     }

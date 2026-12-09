@@ -671,6 +671,7 @@ loopInvariants (region *theLoop, ebbIndex *ebbi)
           preHdr->ldefs = bitVectSetBit (preHdr->ldefs, cdp->diCode->key);
           cdp->diCode->filename = preHdr->ech->filename;
           cdp->diCode->lineno = preHdr->ech->lineno;
+          cdp->diCode->inlined = preHdr->ech->inlined;
           addSetHead (&preHdr->outExprs, cdp);
 
           if (!icFirst)
@@ -937,6 +938,7 @@ addPostLoopBlock (region * loopReg, ebbIndex * ebbi, iCode * ic)
       addiCodeToeBBlock (postLoopBlk, newic, NULL);
       postLoopBlk->sch->filename = postLoopBlk->ech->filename = eblock->sch->filename;
       postLoopBlk->sch->lineno = postLoopBlk->ech->lineno = eblock->sch->lineno;
+      postLoopBlk->sch->inlined = postLoopBlk->ech->inlined = eblock->sch->inlined;
 
       /* outDefs is needed by computeControlFlow(), anything
          else will be set up by computeControlFlow() */
@@ -1084,6 +1086,7 @@ basicInduction (region * loopReg, ebbIndex * ebbi)
           hTabAddItem (&iCodehTab, indIc->key, indIc);
           indIc->filename = ic->filename;
           indIc->lineno = ic->lineno;
+          indIc->inlined = ic->inlined;
           IC_RESULT (indIc) = operandFromOperand (IC_RIGHT (ic));
           IC_RESULT (indIc)->isaddr = 0;
           OP_SYMBOL (IC_RESULT (indIc))->isind = 1;
@@ -1212,6 +1215,7 @@ loopInduction (region * loopReg, ebbIndex * ebbi)
           hTabAddItem (&iCodehTab, indIc->key, indIc);
           indIc->filename = ic->filename;
           indIc->lineno = ic->lineno;
+          indIc->inlined = ic->inlined;
           IC_RESULT (indIc) = operandFromOperand (IC_RESULT (ic));
           OP_SYMBOL (IC_RESULT (indIc))->isind = 1;
 
@@ -1253,6 +1257,7 @@ loopInduction (region * loopReg, ebbIndex * ebbi)
           indVect = bitVectSetBit (indVect, ip->ic->key);
           ip->ic->filename = preHdr->ech->filename;
           ip->ic->lineno = preHdr->ech->lineno;
+          ip->ic->inlined = preHdr->ech->inlined;
           if (!icFirst)
             icFirst = ip->ic;
           if (icLast)

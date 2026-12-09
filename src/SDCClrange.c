@@ -511,6 +511,7 @@ findPrevUse (eBBlock *ebp, iCode *ic, operand *op,
                     {
                       newic->filename = newic->prev->filename;
                       newic->lineno = newic->prev->lineno;
+                      newic->inlined = newic->prev->inlined;
                     }
                   ebbs[blocknum]->defSet = bitVectSetBit (ebbs[blocknum]->defSet, newic->key);
                   freeBitVect (used);
