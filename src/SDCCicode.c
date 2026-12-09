@@ -4893,7 +4893,10 @@ ast2iCode (ast * tree, int lvl)
           if ((!IS_ADDRESS_OF_OP (tree) && IS_ARRAY_OP (tree->left) && IS_ARRAY_OP (tree->left->left) &&
                tree->left->left->ftype && IS_ARRAY (tree->left->left->ftype) &&
                tree->left->left->ftype->next && IS_ARRAY (tree->left->left->ftype->next)) || 
-              (IS_DEREF_OP (tree) && IS_ARRAY_OP (tree->left)))
+              (IS_DEREF_OP (tree) && IS_ARRAY_OP (tree->left)) ||
+              /* An array evaluates to its address, not a pointer in memory; without an
+                 lvalue request, geniCodeDerefPtr() returns that address with array type. */
+              (IS_DEREF_OP (tree) && IS_DEREF_OP (tree->left) && tree->left->ftype && IS_ARRAY (tree->left->ftype)))
             clearLvaluereq ();
 
           left = operandFromAst (tree->left, lvl, true);
