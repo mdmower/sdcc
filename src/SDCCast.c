@@ -713,9 +713,15 @@ resolveSymbols (ast *tree)
 
       /* The symbol of an object that a block declares extern is here from an earlier
          call. It has the level and block of its declaration, and a search with those
-         can find another symbol. */
-      if (!IS_BLOCK_EXTERN (csym))
+         can find another symbol. The same holds for the symbol of a static object of
+         an inline function. */
+      if (!IS_BLOCK_EXTERN (csym) && !csym->staticdef)
         csym = findSymWithLevel (SymbolTab, csym);
+
+      /* The body of an inline function declares its static objects again wherever it
+         is inlined. All expressions use the symbol of the function definition. */
+      if (csym && csym->staticdef)
+        csym = csym->staticdef;
 
       /* The declarations of an object with extern in blocks and its declaration at file
          scope declare one object. All expressions of a function use one symbol for it,
@@ -5167,8 +5173,11 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
           AST_SYMBOL (tree->left)->addrtaken = 1;
           // Do not require allocated space for static variables in inline function definitions for which no code will be emitted.
           // Allocated space will be requested if and where it gets inlined.
-          AST_SYMBOL (tree->left)->allocreq =
-            !(AST_SYMBOL (tree->left)->level && currFunc && FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type)));
+          // The static objects of an inline function keep a request from a function that the inline function was inlined into.
+          if (!(AST_SYMBOL (tree->left)->level && currFunc && FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type))))
+            AST_SYMBOL (tree->left)->allocreq = 1;
+          else if (!AST_SYMBOL (tree->left)->staticdef)
+            AST_SYMBOL (tree->left)->allocreq = 0;
         }
 
       p->next = copyLinkChain (LTYPE (tree));
@@ -8903,6 +8912,31 @@ expandInlineFuncs (ast * tree, ast * block)
     }
 }
 
+/*-----------------------------------------------------------------*/
+/* markInlineStatics - mark the static objects that the body of an */
+/*                     inline function declares. Copies of the     */
+/*                     body then declare the same objects.         */
+/*-----------------------------------------------------------------*/
+static void
+markInlineStatics (ast * tree)
+{
+  if (!tree)
+    return;
+
+  if (IS_AST_OP (tree) && tree->opval.op == BLOCK)
+    {
+      symbol *sym;
+
+      /* A declaration from a function that was inlined here is marked already. */
+      for (sym = tree->values.sym; sym; sym = sym->next)
+        if (IS_STATIC (sym->etype) && !IS_FUNC (sym->type) && !sym->staticdef)
+          sym->staticdef = sym;
+    }
+
+  markInlineStatics (tree->left);
+  markInlineStatics (tree->right);
+}
+
 /*------------------------------------------------------------*/
 /* createFunctionDecl - Handle all of a function declaration  */
 /*                      except for the function body.         */
@@ -9027,7 +9061,10 @@ createFunction (symbol * name, ast * body)
   gatherImplicitVariables (body, NULL); /* move implicit variables into blocks */
 
   if (FUNC_ISINLINE (name->type))
-    name->funcTree = copyAst (body);
+    {
+      markInlineStatics (body);
+      name->funcTree = copyAst (body);
+    }
 
   allocParms (FUNC_ARGS (name->type), name->type); // allocate the parameters
 
