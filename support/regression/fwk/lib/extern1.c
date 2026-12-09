@@ -15,6 +15,7 @@ extern long bug_2591 (long a, long b, long c)
   return a | b | c;
 }
 
+/* needed by tests/inline.c and tests/bug-1900.c */
 extern char inlined_function (void)
 {
 	return 2;

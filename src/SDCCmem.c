@@ -1037,6 +1037,9 @@ deallocLocal (symbol *csym)
         werror (W_NO_REFERENCE,
                 currFunc ? currFunc->name : "(unknown)",
                 "local variable", sym->name);
+      /* Release segment space for automatic locals of functions that emit no code. */
+      if (sym->islocal && !IS_STATIC (sym->etype) && currFunc && !currFunc->generated)
+        deleteFromSeg (sym);
       /* now delete it from the symbol table */
       deleteSym (SymbolTab, sym, sym->name);
     }

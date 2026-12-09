@@ -423,6 +423,7 @@ typedef struct symbol
   int recvSize;                     /* size of first argument  */
   struct bitVect *clashes;          /* overlaps with what other symbols */
   struct ast *funcTree;             /* function body ast if inlined */
+  struct symbol *funcDef;           /* defining symbol with funcTree's parameters */
   struct symbol *addressmod[2];     /* access functions for named address spaces */
 
   bool for_newralloc;
