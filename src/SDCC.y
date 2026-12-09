@@ -2671,6 +2671,11 @@ external_declaration
         }
    | declaration
         {
+          /* Function declarations with inline and without extern do
+           * not require an external definition.
+           */
+          bool inlineDecl = $1 && IS_INLINE ($1->etype) && !IS_EXTERN ($1->etype);
+
           ignoreTypedefType = 0;
           if ($1 && $1->type && IS_FUNC($1->type))
             {
@@ -2692,6 +2697,8 @@ external_declaration
           if (!($1 && $1->type && IFFUNC_ISBUILTIN ($1->type)))
             allocVariables ($1);
           cleanUpLevel (SymbolTab, 1);
+          if (!inlineDecl)
+            createExternalDefinition ($1);
         }
    | addressmod
         {

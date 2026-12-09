@@ -2990,8 +2990,6 @@ main (int argc, char **argv, char **envp)
                 {
                   if (!sym->funcTree)
                     werrorfl (sym->fileDef, sym->lineDef, E_EXTERN_INLINE_NO_DEF, sym->name);
-                  else
-                    fprintf (stderr, "Internal issue for function %s: todo: implement emission of definition for inline function after extern declaration.\n", sym->name);
                 }
             }
         }
