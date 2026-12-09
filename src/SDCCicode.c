@@ -2099,10 +2099,12 @@ geniCodeRValue (operand * op, bool force)
 }
 
 /*-----------------------------------------------------------------*/
-/* geniCodeCast - changes the value from one type to another       */
+/* geniCodeCastChecked - changes the value from one type to        */
+/*                       another. CHECKED is true when             */
+/*                       checkPtrCast() has run for this cast      */
 /*-----------------------------------------------------------------*/
 static operand *
-geniCodeCast (sym_link *type, operand *op, bool implicit)
+geniCodeCastChecked (sym_link *type, operand *op, bool implicit, bool checked)
 {
   iCode *ic;
   sym_link *optype;
@@ -2149,7 +2151,8 @@ geniCodeCast (sym_link *type, operand *op, bool implicit)
       return operandFromValue (valCastLiteral (type, operandLitValue (op), operandLitValueUll (op)), false);
     }
 
-  checkPtrCast (type, optype, implicit, IS_OP_LITERAL (op) && !operandLitValue (op));
+  if (!checked)
+    checkPtrCast (type, optype, implicit, IS_OP_LITERAL (op) && !operandLitValue (op));
 
   /* A float converts to _Bool by comparison with zero. */
   if (IS_FLOAT (optype) && (IS_BOOL (type) || (IS_SPEC (type) && SPEC_NOUN (type) == V_BBITFIELD)))
@@ -2160,6 +2163,15 @@ geniCodeCast (sym_link *type, operand *op, bool implicit)
 
   ADDTOCHAIN (ic);
   return IC_RESULT (ic);
+}
+
+/*-----------------------------------------------------------------*/
+/* geniCodeCast - changes the value from one type to another       */
+/*-----------------------------------------------------------------*/
+static operand *
+geniCodeCast (sym_link *type, operand *op, bool implicit)
+{
+  return geniCodeCastChecked (type, op, implicit, false);
 }
 
 /*-----------------------------------------------------------------*/
@@ -5045,7 +5057,11 @@ ast2iCode (ast * tree, int lvl)
         operand *source = geniCodeRValue (right, false);
         if (tree->values.cast.semDeref)
           recordPointerCheck (source, NULL, POINTER_DEREFERENCE);
-        return geniCodeCast (operandType (left), source, false);
+        /* decorateType() has run checkPtrCast() for each cast of the tree.
+           A second run would repeat the diagnostics of a cast in an
+           initializer at the declaration's line, which the initializer's
+           tree gets after decorateType(). */
+        return geniCodeCastChecked (operandType (left), source, false, true);
       }
 #endif
 
