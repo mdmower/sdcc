@@ -7146,10 +7146,14 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
       if (IS_INTEGRAL (LTYPE (tree)) && !IS_BOOLEAN (LTYPE (tree)) &&
           IS_PTR (RTYPE (tree)))
         {
+          /* Assignments synthesized for aggregate initializers and inline
+             function parameters inside a function carry line 0 here. */
+          ast *loc = tree->lineno ? tree : tree->right;
+
           tree->right = newNode (CAST, newAst_LINK (copyLinkChain (LTYPE (tree))), tree->right);
           tree->right->values.cast.implicitCast = 1;
-          tree->right->lineno = tree->right->left->lineno = tree->lineno;
-          tree->right->filename = tree->right->left->filename = tree->filename;
+          tree->right->lineno = tree->right->left->lineno = loc->lineno;
+          tree->right->filename = tree->right->left->filename = loc->filename;
           tree->right = decorateType (tree->right, RESULT_TYPE_NONE, reduceTypeAllowed);
         }
 
