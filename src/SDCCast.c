@@ -1402,6 +1402,15 @@ designatedIlist (sym_link *type, initList *ilist, initList **parts)
   for (; iloop && SPEC_STRUCT (type)->type != UNION; iloop = iloop->next)
     if (iloop->designation)
       asis = false;
+  /* However, for a union without an anonymous struct or union, reorder any
+     multi-entry list with a designator so reorderIlistCode() lets each
+     designator override earlier members (C11 6.7.9p19) and diagnoses
+     trailing positional entries. */
+  if (SPEC_STRUCT (type)->type == UNION && !SPEC_STRUCT (type)->initialiserFields &&
+      ilist->init.deep && ilist->init.deep->next)
+    for (iloop = ilist->init.deep; iloop; iloop = iloop->next)
+      if (iloop->designation)
+        asis = false;
   if (asis || !sflds)
     return ilist->init.deep;
 
