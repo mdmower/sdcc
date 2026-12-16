@@ -593,9 +593,12 @@ usesDeclaredInitialiserFields (sym_link *type)
 /* Validate one brace list. If resolved is non-null, record the     */
 /* destination of each entry as well: for { .pair.x = 1, 2 }, store */
 /* 1 under pair.x and 2 under pair.y (with x followed by y).        */
+/* The emitters get the resolved list of sym in place of the        */
+/* original when warnDuplicates is set, so an entry behind the last */
+/* subobject is diagnosed here and is not in the resolved list.     */
 /*------------------------------------------------------------------*/
 static void
-checkInitialiserObject (sym_link *type, initList *ilist, initList *resolved, bool *complete,
+checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, initList *resolved, bool *complete,
                         bool warnDuplicates, bool *hasBaseInitialiser)
 {
   if (!ilist || ilist->type != INIT_DEEP)
@@ -607,7 +610,7 @@ checkInitialiserObject (sym_link *type, initList *ilist, initList *resolved, boo
         {
           if (entry->designation)
             werrorfl (entry->filename, entry->lineno, E_SCALAR_DESIGNATOR);
-          checkInitialiserObject (type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+          checkInitialiserObject (sym, type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
         }
       return;
     }
@@ -620,11 +623,17 @@ checkInitialiserObject (sym_link *type, initList *ilist, initList *resolved, boo
         {
           releaseInitialiserCursor (object);
           object = designatedInitialiserObject (&root, entry->designation);
+          if (!object)
+            *complete = false;  /* The designator has an error. */
         }
       if (!object)
         {
-          *complete = false;
-          continue;             /* Excess/invalid entries are checked elsewhere. */
+          if (resolved && *complete && warnDuplicates)
+            werrorfl (entry->filename, entry->lineno, W_EXCESS_INITIALIZERS,
+                      IS_ARRAY (type) ? "array" : "struct", sym->name);
+          else
+            *complete = false;  /* Excess entries are checked elsewhere. */
+          continue;
         }
       /* For a structure whose first member is pair, { 1, 2 } descends
          into pair before storing 1. With { { 1, 2 } } or { initial },
@@ -654,14 +663,14 @@ checkInitialiserObject (sym_link *type, initList *ilist, initList *resolved, boo
                 {
                   slot->init.deep = NULL;
                   slot->designatorsChecked = INITIALISER_RESOLVED;
-                  checkInitialiserObject (object->type, entry, slot, complete, warnDuplicates, hasBaseInitialiser);
+                  checkInitialiserObject (sym, object->type, entry, slot, complete, warnDuplicates, hasBaseInitialiser);
                 }
               else
-                checkInitialiserObject (object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+                checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
             }
         }
       else
-        checkInitialiserObject (object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+        checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
       object = nextInitialiserObject (object);
     }
   releaseInitialiserCursor (object);
@@ -704,7 +713,7 @@ checkInitialiserDesignators (symbol *sym)
                        .designatorsChecked = INITIALISER_RESOLVED};
   bool complete = true;
   bool hasBaseInitialiser = false;
-  checkInitialiserObject (type, ilist, resolve ? &resolved : NULL, &complete,
+  checkInitialiserObject (sym, type, ilist, resolve ? &resolved : NULL, &complete,
                           useDeclaredFields, automatic ? &hasBaseInitialiser : NULL);
   /* Keep the original list after a failed lookup such as .p.missing.
      Also keep it if resolution found nothing to preserve: for an ordinary
@@ -1134,6 +1143,19 @@ static initList *reorderIlistFull (sym_link * type, initList * ilist, bool skipa
                                        iloop->designation->designator.tag);
               else
                 werrorfl (iloop->filename, iloop->lineno, E_BAD_DESIGNATOR);
+              /* A designator for a member of a union replaces the
+                 initializers that the list has ahead of it for the other
+                 members (C11 6.7.9p19). The members of a union that has an
+                 anonymous struct or union are not all alternatives, so the
+                 list for such a union stays as it is. */
+              if (SPEC_STRUCT (type)->type == UNION && !SPEC_STRUCT (type)->initialiserFields)
+                for (int other = 0; other < size; other++)
+                  if (other != idx)
+                    {
+                      nlistArray[other] = NULL;
+                      if (partArray)
+                        partArray[other] = NULL;
+                    }
             }
           else
             {
