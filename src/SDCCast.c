@@ -1402,6 +1402,15 @@ designatedIlist (sym_link *type, initList *ilist, initList **parts)
   for (; iloop && SPEC_STRUCT (type)->type != UNION; iloop = iloop->next)
     if (iloop->designation)
       asis = false;
+  /* A designator for a member of a union replaces the initializers ahead
+     of it (C11 6.7.9p19), and an initializer without a designator behind
+     another one is in excess. The reordering applies the first and
+     diagnoses the second. */
+  if (SPEC_STRUCT (type)->type == UNION && !SPEC_STRUCT (type)->initialiserFields &&
+      ilist->init.deep && ilist->init.deep->next)
+    for (iloop = ilist->init.deep; iloop; iloop = iloop->next)
+      if (iloop->designation)
+        asis = false;
   if (asis || !sflds)
     return ilist->init.deep;
 
