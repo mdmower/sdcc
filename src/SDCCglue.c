@@ -1357,10 +1357,11 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
   if (SPEC_STRUCT (type)->type == UNION)
     {
       int size;
-      /* skip past holes, print value */
-      while (sflds && (resolved && !fieldHasIval (sflds) || iloop && iloop->type == INIT_HOLE))
+      /* Skip INIT_HOLE entries and unnamed bit-fields (which have no entry in
+         the initializer list) to find the member to emit. */
+      while (sflds && (!fieldHasIval (sflds) || iloop && iloop->type == INIT_HOLE))
         {
-          if (!resolved || fieldHasIval (sflds))
+          if (fieldHasIval (sflds))
             iloop = iloop->next;
           sflds = sflds->next;
         }
@@ -1372,7 +1373,18 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
         {
           printIvalPad (oBuf);
         }
-      printIval (sym, sflds->type, iloop, oBuf, 1);
+      if (IS_BITFIELD (sflds->type))
+        {
+          /* Use printIvalBitFields() to handle bit-field conversion (including
+             _Bool). Because every union bit-field starts at bit 0, the call
+             emits only this member. */
+          symbol *field = sflds;
+          initList *entry = iloop;
+
+          printIvalBitFields (sym, &field, &entry, oBuf);
+        }
+      else
+        printIval (sym, sflds->type, iloop, oBuf, 1);
       /* pad out with zeros if necessary */
       size = getSize(type) - sflds->offset - getSize(sflds->type);
       for ( ; size > 0 ; size-- )
