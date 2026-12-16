@@ -1356,10 +1356,11 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
   if (SPEC_STRUCT (type)->type == UNION)
     {
       int size;
-      /* skip past holes, print value */
-      while (sflds && (resolved && !fieldHasIval (sflds) || iloop && iloop->type == INIT_HOLE))
+      /* skip past the holes of the list and past unnamed bit-fields, which
+         do not have an entry in it, print value */
+      while (sflds && (!fieldHasIval (sflds) || iloop && iloop->type == INIT_HOLE))
         {
-          if (!resolved || fieldHasIval (sflds))
+          if (fieldHasIval (sflds))
             iloop = iloop->next;
           sflds = sflds->next;
         }
@@ -1371,7 +1372,18 @@ printIvalStruct (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oB
         {
           printIvalPad (oBuf);
         }
-      printIval (sym, sflds->type, iloop, oBuf, 1);
+      if (IS_BITFIELD (sflds->type))
+        {
+          /* printIvalBitFields() converts the value to the bit-field's
+             type. Each bit-field of a union starts at bit 0, so the call
+             writes this member alone. */
+          symbol *field = sflds;
+          initList *entry = iloop;
+
+          printIvalBitFields (sym, &field, &entry, oBuf);
+        }
+      else
+        printIval (sym, sflds->type, iloop, oBuf, 1);
       /* pad out with zeros if necessary */
       size = getSize(type) - sflds->offset - getSize(sflds->type);
       for ( ; size > 0 ; size-- )
