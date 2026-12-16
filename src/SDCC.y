@@ -1957,8 +1957,6 @@ abstract_declarator
             ;
           p->next = $1;
           $$ = $2;
-          if (IS_PTR ($1) && IS_FUNC ($2))
-            DCL_TYPE ($1) = CPOINTER;
         }
    ;
 
@@ -2031,9 +2029,10 @@ function_abstract_declarator
      }
    | direct_abstract_declarator '(' ')' {
      // $1 must be a pointer to a function
-     sym_link *p=newLink(DECLARATOR);
+     sym_link *p=newLink(DECLARATOR), *q;
      DCL_TYPE(p) = FUNCTION;
-     $1->next=p;
+     for (q = $1; q->next; q = q->next);
+     q->next=p;
    }
    | '('
         {
