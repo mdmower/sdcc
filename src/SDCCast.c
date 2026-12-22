@@ -8644,6 +8644,17 @@ fixupInline (ast *tree, long level, const set *actualArgs)
       /* If the symbol is a label, we need to renumber it */
       if (sym->islbl)
         fixupInlineLabel (sym);
+
+      /* Compound literals inside initializers are only attached to a block's
+         declaration list (clearing iscomplit) by gatherImplicitVariables(), after
+         the inline body is saved. Because the declaration loop above misses them,
+         register the symbol for lowerCompoundLiteral() and fix up its initializer. */
+      if (sym->iscomplit)
+        {
+          addSym (SymbolTab, sym, sym->name, sym->level, sym->block, false);
+          if (sym->ival)
+            fixupInlineInDeclarators (sym->ival, level, actualArgs);
+        }
     }
 
   /* Update IFX target labels */
