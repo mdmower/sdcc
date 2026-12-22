@@ -2510,6 +2510,12 @@ processBlockVars (ast * tree, ast *block, int *stack, int action)
   processBlockVars (tree->left, block, stack, action);
   processBlockVars (tree->right, block, stack, action);
 
+  /* Drop objects for compound literals in unevaluated sizeof and _Countof
+     operands here rather than in decorateType(), which creates sizeof nodes
+     whose operand is the evaluated destination of a struct assignment. */
+  if (action == ALLOCATE && IS_AST_OP (tree) && (tree->opval.op == SIZEOF || tree->opval.op == COUNTOF))
+    freeCompLitObjects (tree->right);
+
   /* if this is a block */
   if (tree->type == EX_OP && tree->opval.op == BLOCK)
     {
@@ -3625,6 +3631,35 @@ getLeftResultType (ast * tree, RESULT_TYPE resultType)
     default:
       return resultType;
     }
+}
+
+/*-----------------------------------------------------------------*/
+/* freeCompLitObjects - removes segment objects for compound       */
+/*                      literals in an unevaluated TREE; checks    */
+/*                      file-scope initializers first and leaves   */
+/*                      stack-allocated objects in the stack frame */
+/*-----------------------------------------------------------------*/
+void
+freeCompLitObjects (ast *tree)
+{
+  if (!tree)
+    return;
+
+  if (IS_AST_SYM_VALUE (tree) && (AST_SYMBOL (tree)->iscomplit || AST_SYMBOL (tree)->complitAtUse))
+    {
+      symbol *sym = AST_SYMBOL (tree);
+      memmap *map = SPEC_OCLS (sym->etype);
+
+      if (map && !sym->onStack && isinSet (map->syms, sym))
+        {
+          if (!sym->level)
+            checkGlobalIval (sym);
+          deleteFromSeg (sym);
+        }
+    }
+
+  freeCompLitObjects (tree->left);
+  freeCompLitObjects (tree->right);
 }
 
 /*------------------------------------------------------------------*/

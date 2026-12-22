@@ -2350,6 +2350,77 @@ emitStaticSeg (memmap *map, struct dbuf_s *oBuf)
 }
 
 /*-----------------------------------------------------------------*/
+/* checkGlobalIval - runs initializer diagnostics for SYM, an      */
+/*                   unemitted file-scope object, mirroring        */
+/*                   emitRegularMap() and emitStaticSeg()          */
+/*-----------------------------------------------------------------*/
+void
+checkGlobalIval (symbol *sym)
+{
+  memmap *map = SPEC_OCLS (sym->etype);
+  /* true when the initializer would be emitted as data by printIval() */
+  bool constData = IN_CODESPACE (map) ||
+    ((map == xidata || map == initialized) && !SPEC_ABSA (sym->etype) && !SPEC_ADDRSPACE (sym->etype));
+  symbol *ps;
+
+  if (!sym->ival)
+    return;
+
+  strSym = NULL;
+  ++inInitMode;
+  ++noAlloc;
+  if (!IN_CODESPACE (map))
+    {
+      ast *ival;
+
+      if (IS_AGGREGATE (sym->type))
+        {
+          ival = initAggregates (sym, sym->ival, NULL);
+        }
+      else
+        {
+          checkScalariList (sym, sym->type, sym->ival, false);
+          ival = newNode ('=', newAst_VALUE (symbolVal (sym)),
+                          decorateType (resolveSymbols (list2expr (sym->ival)), RESULT_TYPE_NONE, true));
+          if (sym->nullInitialiserChecked && !sym->nullInitialiserWarningEnabled)
+            ival->right->nullToNonoptionalChecked = true;
+        }
+
+      if (ival && astErrors (ival))
+        {
+          constData = false;
+        }
+      else if (ival)
+        {
+          setAstFileLine (ival, sym->fileDef, sym->lineDef);
+          if (!constExprTree (ival))
+            {
+              werrorfl (ival->filename, ival->lineno, E_CONST_EXPECTED, "found expression");
+              constData = false;
+            }
+        }
+    }
+  if (constData)
+    {
+      struct dbuf_s tmpBuf;
+
+      wassert (dbuf_init (&tmpBuf, 4096));
+      resolveIvalSym (sym->ival, sym->type);
+      ++noInit;
+      printIval (sym, sym->type, sym->ival, &tmpBuf, true);
+      --noInit;
+      dbuf_destroy (&tmpBuf);
+    }
+  --noAlloc;
+  --inInitMode;
+
+  /* drop string literals allocated in statsg while checking the initializer */
+  for (ps = setFirstItem (strSym); ps; ps = setNextItem (strSym))
+    deleteSetItem (&statsg->syms, ps);
+  deleteSet (&strSym);
+}
+
+/*-----------------------------------------------------------------*/
 /* emitMaps - emits the code for the data portion the code         */
 /*-----------------------------------------------------------------*/
 void
