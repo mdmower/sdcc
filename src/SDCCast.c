@@ -7640,6 +7640,13 @@ typeofOp (ast *tree)
   SPEC_SCLS (spec_type) = 0;
   SPEC_STAT (spec_type) = 0;
   SPEC_EXTR (spec_type) = 0;
+  /* A value computed from a constexpr object can inherit the object's marker
+     through its type. That does not make what is declared here constexpr. */
+  if (IS_SPEC (type) && !IS_AST_SYM_VALUE (tree))
+    {
+      SPEC_CONSTEXPR (spec_type) = 0;
+      SPEC_IMPLICIT_CONSTEXPR (spec_type) = 0;
+    }
   return type;
 }
 
