@@ -7633,6 +7633,13 @@ typeofOp (ast *tree)
   SPEC_SCLS (spec_type) = 0;
   SPEC_STAT (spec_type) = 0;
   SPEC_EXTR (spec_type) = 0;
+  /* Non-symbol expressions can carry constexpr flags inherited from an
+     operand's type specifier. Do not propagate them into a declaration. */
+  if (IS_SPEC (type) && !IS_AST_SYM_VALUE (tree))
+    {
+      SPEC_CONSTEXPR (spec_type) = 0;
+      SPEC_IMPLICIT_CONSTEXPR (spec_type) = 0;
+    }
   return type;
 }
 
