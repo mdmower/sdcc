@@ -596,10 +596,13 @@ usesDeclaredInitialiserFields (sym_link *type)
 /* The emitters get the resolved list of sym in place of the        */
 /* original when warnDuplicates is set, so an entry behind the last */
 /* subobject is diagnosed here and is not in the resolved list.     */
+/* Set *elided for an entry that initializes a subobject of a       */
+/* member or an element without the braces of that member or        */
+/* element, as 1 and 2 do in { 1, 2 } and 2 in { .pair.x = 1, 2 }.  */
 /*------------------------------------------------------------------*/
 static void
 checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, initList *resolved, bool *complete,
-                        bool warnDuplicates, bool *hasBaseInitialiser)
+                        bool warnDuplicates, bool *hasBaseInitialiser, bool *elided)
 {
   if (!ilist || ilist->type != INIT_DEEP)
     return;
@@ -610,7 +613,7 @@ checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, init
         {
           if (entry->designation)
             werrorfl (entry->filename, entry->lineno, E_SCALAR_DESIGNATOR);
-          checkInitialiserObject (sym, type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+          checkInitialiserObject (sym, type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser, elided);
         }
       return;
     }
@@ -635,6 +638,8 @@ checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, init
             *complete = false;  /* Excess entries are checked elsewhere. */
           continue;
         }
+      /* The 2 of { 1, 2 } and of { .pair.x = 1, 2 } continues in pair. */
+      bool inner = !entry->designation && object->parent != &root;
       /* For a structure whose first member is pair, { 1, 2 } descends
          into pair before storing 1. With { { 1, 2 } } or { initial },
          the first entry already initialises all of pair. */
@@ -644,7 +649,11 @@ checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, init
           if (!child)
             break;
           object = child;
+          inner = true;
         }
+      /* The emitters do not read the list of {}. */
+      if (inner && !ilist->isempty)
+        *elided = true;
       if (resolved && *complete)
         {
           unsigned ordinal;
@@ -663,14 +672,14 @@ checkInitialiserObject (const symbol *sym, sym_link *type, initList *ilist, init
                 {
                   slot->init.deep = NULL;
                   slot->designatorsChecked = INITIALISER_RESOLVED;
-                  checkInitialiserObject (sym, object->type, entry, slot, complete, warnDuplicates, hasBaseInitialiser);
+                  checkInitialiserObject (sym, object->type, entry, slot, complete, warnDuplicates, hasBaseInitialiser, elided);
                 }
               else
-                checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+                checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser, elided);
             }
         }
       else
-        checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser);
+        checkInitialiserObject (sym, object->type, entry, NULL, complete, warnDuplicates, hasBaseInitialiser, elided);
       object = nextInitialiserObject (object);
     }
   releaseInitialiserCursor (object);
@@ -695,7 +704,8 @@ hasNestedInitialiserOverride (const initList *ilist)
 /*----------------------------------------------------------------------*/
 /* checkInitialiserDesignators                                          */
 /* Check a declaration's designators once. Keep a resolved list when    */
-/* the emitter needs declared members or an earlier whole-object value. */
+/* the emitter needs declared members or an earlier whole-object value, */
+/* or when the list leaves out the braces of a member or an element.    */
 /*----------------------------------------------------------------------*/
 void
 checkInitialiserDesignators (symbol *sym)
@@ -713,12 +723,26 @@ checkInitialiserDesignators (symbol *sym)
                        .designatorsChecked = INITIALISER_RESOLVED};
   bool complete = true;
   bool hasBaseInitialiser = false;
+  bool elided = false;
+  int errors = fatalError;
   checkInitialiserObject (sym, type, ilist, resolve ? &resolved : NULL, &complete,
-                          useDeclaredFields, automatic ? &hasBaseInitialiser : NULL);
+                          useDeclaredFields, automatic ? &hasBaseInitialiser : NULL, &elided);
+  /* The emitters take each entry of a brace list for one member or
+     element. For struct { struct { int x, y; } pair; } s = { 1, 2 }
+     (C11 6.7.9p20), give them the resolved list { { 1, 2 } }. A list
+     with an error is not walked again, which would repeat the error. */
+  bool resolveElided = elided && !useDeclaredFields && !hasBaseInitialiser && errors == fatalError;
+  if (resolveElided)
+    {
+      resolved.init.deep = NULL;
+      complete = true;
+      checkInitialiserObject (sym, type, ilist, &resolved, &complete,
+                              true, automatic ? &hasBaseInitialiser : NULL, &elided);
+    }
   /* Keep the original list after a failed lookup such as .p.missing.
      Also keep it if resolution found nothing to preserve: for an ordinary
      named member, { .p.x = 1, .p.y = 2 } has no earlier copy of p. */
-  if (complete && (useDeclaredFields || hasBaseInitialiser))
+  if (complete && (useDeclaredFields || hasBaseInitialiser || resolveElided))
     {
       ilist->init.deep = resolved.init.deep;
       ilist->designatorsChecked = INITIALISER_RESOLVED;

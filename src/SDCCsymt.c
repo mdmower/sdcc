@@ -1634,6 +1634,27 @@ addSymChain (symbol **symHead)
             continue;
         }
 
+      /* The initializer gives the length of the array. An entry that is not in
+         the braces of an element can be for a part of one, and
+         int a[][2] = { 1, 2, 3 } has three entries for two elements. Such a list
+         is resolved before its entries are counted. An entry can have the address
+         of the array, so the symbol is in the table while the list is walked. */
+      if (IS_ARRAY (sym->type) && !DCL_ELEM (sym->type) && IS_AGGREGATE (sym->type->next) &&
+          sym->ival && sym->ival->type == INIT_DEEP)
+        {
+          initList *entry;
+
+          for (entry = sym->ival->init.deep; entry; entry = entry->next)
+            if (entry->type != INIT_DEEP || (entry->designation && entry->designation->next))
+              break;
+          if (entry)
+            {
+              addSym (SymbolTab, sym, sym->name, sym->level, sym->block, false);
+              checkInitialiserDesignators (sym);
+              deleteSym (SymbolTab, sym, sym->name);
+            }
+        }
+
       if (!sym->level && !(IS_SPEC (sym->etype) && IS_TYPEDEF (sym->etype)))
         elemsFromIval = checkDecl (sym, 0);
       else
