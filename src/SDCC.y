@@ -323,11 +323,12 @@ unary_expression
    | unary_operator cast_expression
        {
          // &* is ignored except for removing the _Optional qualifier.
+         // Arrays cannot be cast; array-to-pointer conversion drops _Optional.
          if ($1 == '&' && IS_AST_OP ($2) && $2->opval.op == '*' && $2->right == NULL)
            {
              $$ = $2->left;
              sym_link *type = typeofOp ($$);
-             if (isOptional (type->next))
+             if (!IS_ARRAY (type) && isOptional (type->next))
                {
                  type = copyLinkChain (type);
                  removeOptionalQualifier (type->next);
