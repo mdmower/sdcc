@@ -3032,7 +3032,7 @@ valNot (value * val, bool reduceType)
   /* Test for zero using the constant's type and representation. */
   if (IS_FLOAT (val->etype) || IS_FIXED16X16 (val->etype))
     SPEC_CVAL (val->etype).v_int = isEqualVal (val, 0);
-  else if (SPEC_LONGLONG (val->etype))
+  else if (SPEC_LONGLONG (val->etype) || IS_BITINT (val->etype))
     {
       if (SPEC_USIGN (val->etype))
         SPEC_CVAL (val->etype).v_int = !SPEC_CVAL (val->etype).v_ulonglong;
