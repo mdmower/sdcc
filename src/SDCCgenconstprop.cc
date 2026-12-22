@@ -714,11 +714,13 @@ valinfoLeft (struct valinfo *result, const struct valinfo &left, const struct va
           min <<= 1;
           max <<= 1;
         }
-      if (!result->anything)
-      	max = std::min (result->max, max);
-      result->anything = false;
-      result->min = min;
-      result->max = max;
+      // The range is valid only when the shift does not move a bit out of the result type.
+      if (result->anything || min >= result->min && max <= result->max)
+        {
+          result->anything = false;
+          result->min = min;
+          result->max = max;
+        }
     }
   if(!right.anything && right.min > 0 && right.min < 63)
     {
