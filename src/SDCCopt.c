@@ -2631,10 +2631,12 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                     }
                 }
 
+              /* Do not follow the result of a store through a pointer. That result is the pointer,
+                 and the store can use the previous result as its value instead. */
               for (int i = 0;
                    i < 8 && uic &&
                    (uic->op == CAST && bitsForType (operandType (IC_RESULT (uic))) >= 16 ||
-                    uic->op == '=' || uic->op == '+' || uic->op == LEFT_OP ||
+                    uic->op == '=' && !POINTER_SET (uic) || uic->op == '+' || uic->op == LEFT_OP ||
                     uic->op == '*' && IS_OP_LITERAL (IC_RIGHT (uic)) && operandLitValue (IC_RIGHT (uic)) >= 1);
                    i++)
                 {
@@ -2679,7 +2681,7 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                 continue;
               if (uic->key == ic->key)
                 continue;
-              if (uic->op == '=')
+              if (uic->op == '=' && !POINTER_SET (uic))
                 {
                   uic->op = CAST;
                   continue;
