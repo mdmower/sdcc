@@ -2510,6 +2510,13 @@ processBlockVars (ast * tree, ast *block, int *stack, int action)
   processBlockVars (tree->left, block, stack, action);
   processBlockVars (tree->right, block, stack, action);
 
+  /* The operand of sizeof or _Countof is not evaluated, so the literals in it
+     do not need their objects. Each sizeof node in the tree is from the source
+     here. decorateType() makes sizeof nodes for the assignment of a struct,
+     and the operand of such a node is the destination, which is evaluated. */
+  if (action == ALLOCATE && IS_AST_OP (tree) && (tree->opval.op == SIZEOF || tree->opval.op == COUNTOF))
+    freeCompLitObjects (tree->right);
+
   /* if this is a block */
   if (tree->type == EX_OP && tree->opval.op == BLOCK)
     {
@@ -3625,6 +3632,38 @@ getLeftResultType (ast * tree, RESULT_TYPE resultType)
     default:
       return resultType;
     }
+}
+
+/*-----------------------------------------------------------------*/
+/* freeCompLitObjects - removes the objects of the compound        */
+/*                      literals in TREE, an operand that is not   */
+/*                      evaluated, from their segments. For a      */
+/*                      literal at file scope, it reports the      */
+/*                      diagnostics for the initializer first. An  */
+/*                      object on the stack keeps its space in the */
+/*                      stack frame                                */
+/*-----------------------------------------------------------------*/
+void
+freeCompLitObjects (ast *tree)
+{
+  if (!tree)
+    return;
+
+  if (IS_AST_SYM_VALUE (tree) && (AST_SYMBOL (tree)->iscomplit || AST_SYMBOL (tree)->complitAtUse))
+    {
+      symbol *sym = AST_SYMBOL (tree);
+      memmap *map = SPEC_OCLS (sym->etype);
+
+      if (map && !sym->onStack && isinSet (map->syms, sym))
+        {
+          if (!sym->level)
+            checkGlobalIval (sym);
+          deleteFromSeg (sym);
+        }
+    }
+
+  freeCompLitObjects (tree->left);
+  freeCompLitObjects (tree->right);
 }
 
 /*------------------------------------------------------------------*/
