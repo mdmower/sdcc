@@ -3008,7 +3008,9 @@ value *
 valNot (value * val, bool reduceType)
 {
   /* depending on type */
-  if (SPEC_LONGLONG (val->etype))
+  if (SPEC_NOUN (val->etype) == V_FLOAT)
+    SPEC_CVAL (val->etype).v_int = !SPEC_CVAL (val->etype).v_float;
+  else if (SPEC_LONGLONG (val->etype) || SPEC_NOUN (val->etype) == V_BITINT)
     {
       if (SPEC_USIGN (val->etype))
         SPEC_CVAL (val->etype).v_int = !SPEC_CVAL (val->etype).v_ulonglong;
