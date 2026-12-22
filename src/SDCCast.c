@@ -5210,8 +5210,11 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
           sym->addrtaken = 1;
           // Do not require allocated space for static variables in inline function definitions for which no code will be emitted.
           // Allocated space will be requested if and where it gets inlined.
-          sym->allocreq =
-            !(sym->level && currFunc && FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type)));
+          // Do not clear allocreq for a static object shared across inlined copies, as an emitted function may already require it.
+          if (!(sym->level && currFunc && FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type))))
+            sym->allocreq = 1;
+          else if (!sym->inlineStatic)
+            sym->allocreq = 0;
         }
 
       p->next = copyLinkChain (LTYPE (tree));
