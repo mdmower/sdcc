@@ -806,6 +806,7 @@ type_specifier_without_struct_or_union
    | typeof_specifier
      {
        $$ = $1;
+       ignoreTypedefType = 1;
      }          
    | FIXED16X16 {
                   $$=newLink(SPECIFIER);
@@ -3287,6 +3288,7 @@ kr_declaration
          /* add the specifier list to the id */
          symbol *sym1 = prepareDeclarationSymbol (NULL, $1, $2);
          uselessDecl = true;
+         ignoreTypedefType = 0;
          $$ = sym1;
       }
    ;
