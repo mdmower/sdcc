@@ -8563,9 +8563,11 @@ genAnd (iCode * ic, iCode * ifx)
     }
 
 release:
+  /* left and right can be exchanged. Free the operands in the reverse order of
+     aopOp (), so that r1 is popped before r0 when both are pushed. */
   freeAsmop (result, NULL, ic, true);
-  freeAsmop (right, NULL, ic, (RESULTONSTACK (ic) ? false : true));
-  freeAsmop (left, NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_RIGHT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_LEFT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
 }
 
 /*-----------------------------------------------------------------*/
@@ -8962,9 +8964,11 @@ genOr (iCode * ic, iCode * ifx)
     }
 
 release:
+  /* left and right can be exchanged. Free the operands in the reverse order of
+     aopOp (), so that r1 is popped before r0 when both are pushed. */
   freeAsmop (result, NULL, ic, true);
-  freeAsmop (right, NULL, ic, (RESULTONSTACK (ic) ? false : true));
-  freeAsmop (left, NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_RIGHT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_LEFT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
 }
 
 /*-----------------------------------------------------------------*/
@@ -9329,9 +9333,11 @@ genXor (iCode * ic, iCode * ifx)
     }
 
 release:
+  /* left and right can be exchanged. Free the operands in the reverse order of
+     aopOp (), so that r1 is popped before r0 when both are pushed. */
   freeAsmop (result, NULL, ic, true);
-  freeAsmop (right, NULL, ic, (RESULTONSTACK (ic) ? false : true));
-  freeAsmop (left, NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_RIGHT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
+  freeAsmop (IC_LEFT (ic), NULL, ic, (RESULTONSTACK (ic) ? false : true));
 }
 
 /*-----------------------------------------------------------------*/
