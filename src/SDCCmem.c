@@ -1101,7 +1101,15 @@ allocVariables (symbol *symChain)
     {
       /* Inlined copies bind references to the original static object. */
       if (sym->inlineStatic && sym != sym->inlineStatic)
-        continue;
+        {
+          /* The original needs space when a function that gets code declares the copy.
+             resolveSymbols() requests it for the objects that the body names, and an
+             object that only the initializer of another static object names is not
+             among them. */
+          if (currFunc && !(FUNC_ISINLINE (currFunc->type) && !IS_EXTERN (getSpec (currFunc->type)) && !IS_STATIC (getSpec (currFunc->type))))
+            sym->inlineStatic->allocreq = 1;
+          continue;
+        }
 
       /* if this is a typedef then add it */
       /* to the typedef table             */
