@@ -2728,6 +2728,12 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                   continue;
                 }
 
+              /* A cast from a floating or fixed-point type keeps its type. A value in the */
+              /* wide type's range can be outside the narrower type's range, where the */
+              /* conversion to the narrower type is undefined. */
+              if (ic->op == CAST && (IS_FLOAT (operandType (IC_RIGHT (ic))) || IS_FIXED (operandType (IC_RIGHT (ic)))))
+                continue;
+
               resultsize = bitsForType (resulttype);
 
               /* There must be only one use of this first result */
@@ -2845,6 +2851,10 @@ optimize:
               /* Make op result narrower */
               sym = OP_SYMBOL (IC_RESULT (ic));
               sym->type = nextresulttype;
+
+              /* The left operand of a cast is the type of its result */
+              if (ic->op == CAST)
+                IC_LEFT (ic) = operandFromLink (copyLinkChain (nextresulttype));
 
               /* Insert casts on operands */
               if (ic->op != CAST)
