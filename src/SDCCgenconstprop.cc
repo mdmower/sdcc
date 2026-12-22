@@ -714,10 +714,11 @@ valinfoLeft (struct valinfo *result, const struct valinfo &left, const struct va
           min <<= 1;
           max <<= 1;
         }
-      if (!result->anything)
-      	max = std::min (result->max, max);
-      if (min > result->max) // Overflow (wraps for unsigned).
-        min = result->min;
+      if (!result->anything && max > result->max) // Overflow (wraps for unsigned).
+        {
+          min = result->min;
+          max = result->max;
+        }
       result->anything = false;
       result->min = min;
       result->max = max;
