@@ -1634,6 +1634,26 @@ addSymChain (symbol **symHead)
             continue;
         }
 
+      /* Resolve elided braces and nested designators before sizing an unsized
+         array, since unbraced entries can fill part of an element (e.g.
+         int a[][2] = { 1, 2, 3 } has three entries for two elements). Add the
+         symbol temporarily so self-referential entries can be typed. */
+      if (IS_ARRAY (sym->type) && !DCL_ELEM (sym->type) && IS_AGGREGATE (sym->type->next) &&
+          sym->ival && sym->ival->type == INIT_DEEP)
+        {
+          initList *entry;
+
+          for (entry = sym->ival->init.deep; entry; entry = entry->next)
+            if (entry->type != INIT_DEEP || (entry->designation && entry->designation->next))
+              break;
+          if (entry)
+            {
+              addSym (SymbolTab, sym, sym->name, sym->level, sym->block, false);
+              checkInitialiserDesignators (sym);
+              deleteSym (SymbolTab, sym, sym->name);
+            }
+        }
+
       if (!sym->level && !(IS_SPEC (sym->etype) && IS_TYPEDEF (sym->etype)))
         elemsFromIval = checkDecl (sym, 0);
       else
