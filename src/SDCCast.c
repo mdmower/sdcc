@@ -4541,6 +4541,50 @@ syncLitSignedness (ast *tree, RESULT_TYPE resultType)
 }
 
 /*--------------------------------------------------------------------*/
+/* checkCompLitInit - reports the diagnostics of iCode generation for */
+/* the initializers of the compound literals in TREE, an operand of   */
+/* sizeof or _Countof. Such an operand does not become iCode. For a   */
+/* literal that is evaluated, checkTypes() and geniCodeCast() report  */
+/* them. INIT is true for a tree in such an initializer.              */
+/*--------------------------------------------------------------------*/
+static void
+checkCompLitInit (ast *tree, bool init)
+{
+  if (!tree || !IS_AST_OP (tree))
+    return;
+
+  if (tree->opval.op == COMPLIT_EVAL)
+    {
+      checkCompLitInit (tree->left, true);
+      return;
+    }
+
+  if (init && tree->opval.op == '=' && !tree->isError && tree->left && tree->right && LTYPE (tree) && RTYPE (tree))
+    {
+      sym_link *ltype = LTYPE (tree);
+      sym_link *rtype = RTYPE (tree);
+      bool lit = IS_AST_LIT_VALUE (tree->right);
+      const char *oldFilename = filename;
+      int oldLineno = lineno;
+
+      filename = tree->filename;
+      lineno = tree->lineno;
+
+      if (IS_INTEGRAL (ltype) && lit && IS_LITERAL (rtype) && checkConstantRange (ltype, rtype, '=', false) == CCR_OVL)
+        werror (W_LIT_OVERFLOW);
+
+      if (compareType (ltype, rtype, false) == -1 && !IS_VOID (rtype) && !(lit && !IS_PTR (ltype) && !IS_PTR (rtype)))
+        checkPtrCast (ltype, rtype, true, lit && !AST_FLOAT_VALUE (tree->right));
+
+      filename = oldFilename;
+      lineno = oldLineno;
+    }
+
+  checkCompLitInit (tree->left, init);
+  checkCompLitInit (tree->right, init);
+}
+
+/*--------------------------------------------------------------------*/
 /* decorateType - compute type for this tree, also does type checking.*/
 /* This is done bottom up, since type has to flow upwards.            */
 /* resultType flows top-down and forces e.g. char-arithmetic, if the  */
@@ -4754,7 +4798,13 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
     if (dtr != tree->right)
       tree->right = dtr;
     if ((dtl && dtl->isError) || (dtr && dtr->isError))
-      return tree;
+      {
+        /* The value of a comma operator is its right operand, so an error in that
+           operand is an error in this node. */
+        if (tree->opval.op == ',' && dtr && dtr->isError)
+          goto errorTreeReturn;
+        return tree;
+      }
   }
 
   /* depending on type of operator do */
@@ -6672,6 +6722,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
         struct dbuf_s dbuf;
         int size = getSize (tree->right->ftype);
 
+        checkCompLitInit (tree->right, false);
         if (IS_VOID (tree->right->ftype))
           {
             werrorfl (tree->filename, tree->lineno, W_SIZEOF_VOID);
@@ -6703,6 +6754,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
         struct dbuf_s dbuf;
         int length = getElemCount (tree->right->ftype);
 
+        checkCompLitInit (tree->right, false);
         dbuf_init (&dbuf, 128);
         dbuf_printf (&dbuf, "%d", length);
         if (!length)
@@ -7138,7 +7190,9 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
          then report error */
       if (IS_VOID (LTYPE (tree)))
         {
-          werrorfl (tree->filename, tree->lineno, E_CAST_ZERO);
+          /* In a function, the assignment that initializes the object of a
+             compound literal does not have a line number. */
+          werrorfl (tree->filename, tree->lineno ? tree->lineno : tree->left->lineno, E_CAST_ZERO);
           printFromToType (RTYPE (tree), LTYPE (tree));
         }
 
@@ -7185,7 +7239,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
       if (tree->initMode && SPEC_STAT (getSpec (LTYPE (tree))) && !constExprTree (tree->right))
         werrorfl (tree->filename, tree->lineno, E_CONST_EXPECTED, "=");
       if (IS_PTR (LTYPE (tree)) && !isConst (LTYPE (tree)->next) && IS_AST_SYM_VALUE (tree->right) && AST_SYMBOL (tree->right)->isstrlit)
-        werrorfl (tree->filename, tree->lineno, W_NONCONST_STRINGLIT);
+        werrorfl (tree->filename, tree->lineno ? tree->lineno : tree->right->lineno, W_NONCONST_STRINGLIT);
 
       return tree;
 
