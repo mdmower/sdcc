@@ -2728,6 +2728,12 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                   continue;
                 }
 
+              /* Do not narrow casts from floating-point or fixed-point types: a value
+                 representable in the wider integer type may lie outside the narrower
+                 type's range, where direct conversion gives a different result. */
+              if (ic->op == CAST && (IS_FLOAT (operandType (IC_RIGHT (ic))) || IS_FIXED (operandType (IC_RIGHT (ic)))))
+                continue;
+
               resultsize = bitsForType (resulttype);
 
               /* There must be only one use of this first result */
@@ -2845,6 +2851,10 @@ optimize:
               /* Make op result narrower */
               sym = OP_SYMBOL (IC_RESULT (ic));
               sym->type = nextresulttype;
+
+              /* Update the target type in IC_LEFT to match the narrowed result. */
+              if (ic->op == CAST)
+                IC_LEFT (ic) = operandFromLink (copyLinkChain (nextresulttype));
 
               /* Insert casts on operands */
               if (ic->op != CAST)
