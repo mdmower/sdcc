@@ -4467,8 +4467,9 @@ checkNullIval (sym_link *type, initList *ilist)
 {
   if (!ilist || ilist->type == INIT_HOLE || ilist->isempty)
     {
+      /* the 0 of {} is in the braces of a subobject when the list is resolved */
       if (ilist && ilist->isempty)
-        ilist->init.deep->init.node->nullToNonoptionalChecked = true;
+        list2expr (ilist)->nullToNonoptionalChecked = true;
       return;
     }
   if (IS_PTR (type))
