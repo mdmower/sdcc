@@ -19,3 +19,73 @@ testBug (void)
 {
     ASSERT(f(2, 0) == 0);
 }
+
+static uint32_t buf[4];
+
+/* Counter is both the array index and the stored value. */
+static void
+indexAndValue (void)
+{
+    for (uint32_t i = 0; i < 4; i++)
+        buf[i] = i;
+}
+
+/* Counter is only stored through a loop-invariant pointer. */
+static void
+valueOnly (uint32_t *p)
+{
+    for (uint32_t i = 0; i < 4; i++)
+        *p = i;
+}
+
+/* Counter indexes an array store and is stored through a pointer. */
+static void
+twoStores (uint32_t *p)
+{
+    for (uint32_t i = 0; i < 3; i++)
+    {
+        buf[i] = 5;
+        *p = i;
+    }
+}
+
+static void
+fill (void)
+{
+    uint8_t j;
+
+    for (j = 0; j < 4; j++)
+        buf[j] = 0xa5a5a5a5;
+}
+
+void
+testIndexAndValue (void)
+{
+    uint8_t j;
+
+    fill ();
+    indexAndValue ();
+    for (j = 0; j < 4; j++)
+        ASSERT (buf[j] == j);
+}
+
+void
+testValueOnly (void)
+{
+    fill ();
+    valueOnly (&buf[2]);
+    ASSERT (buf[2] == 3);
+    ASSERT (buf[1] == 0xa5a5a5a5);
+    ASSERT (buf[3] == 0xa5a5a5a5);
+}
+
+void
+testTwoStores (void)
+{
+    fill ();
+    twoStores (&buf[3]);
+    ASSERT (buf[0] == 5);
+    ASSERT (buf[1] == 5);
+    ASSERT (buf[2] == 5);
+    ASSERT (buf[3] == 2);
+}
