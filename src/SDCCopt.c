@@ -2570,6 +2570,21 @@ defFitsUnsigned (const iCode *ic, unsigned int bits)
 }
 
 /*-----------------------------------------------------------------*/
+/* operandFitsUnsigned - check if op is known to be below 2^bits   */
+/*-----------------------------------------------------------------*/
+static bool
+operandFitsUnsigned (operand *op, unsigned int bits)
+{
+  if (IS_OP_LITERAL (op))
+    return operandLitValueUll (op) < (1ull << bits);
+
+  if (!IS_ITEMP (op) || bitVectnBitsOn (OP_DEFS (op)) != 1)
+    return false;
+
+  return defFitsUnsigned (hTabItemWithKey (iCodehTab, bitVectFirstBit (OP_DEFS (op))), bits);
+}
+
+/*-----------------------------------------------------------------*/
 /* optimizeOpWidth - reduce operation width.                       */
 /* Wide arithmetic operations where the result is cast to narrow   */
 /* type can be optimized by doing the casts on the operands        */
@@ -2738,19 +2753,34 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
              known to fit the new type. */
           const bitVect *defs;
           bool fits = true;
+          bool incinbody = false;
 
           defs = bitVectCopy (OP_DEFS (IC_LEFT (ic)));
           for (bit = bitVectFirstBit (defs); fits && bitVectnBitsOn (defs); bitVectUnSetBit (defs, bit), bit = bitVectFirstBit (defs))
             {
               const iCode *dic = hTabItemWithKey (iCodehTab, bit);
 
-              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))))
-                continue;
+              /* The increment has to be in the loop body, where the comparison has limited the counter before it.
+                 An increment at another place adds 1 to a value that can be the largest value of the new type. */
+              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))) &&
+                  isInLoopBody (inc, ebbs[i + 1], label) && isInLoopBody (dic, ebbs[i + 1], label))
+                {
+                  incinbody = true;
+                  continue;
+                }
 
               fits = dic && defFitsUnsigned (dic, mul ? 8 : 16);
             }
 
-          if (!fits)
+          if (!fits || !incinbody)
+            continue;
+
+          /* The comparison gets the new type too, and its result is the same only if the bound fits the new type.
+             The array access does not limit the bound. An access through a pointer can reach the last byte of the
+             address space, where the bound is 65536, an offset in the index can wrap, and the loop body can change
+             a variable that is the bound. With a first value and a bound that fit, the counter stays below the bound
+             in the loop body, and the increment gives at most the bound. */
+          if (!operandFitsUnsigned (IC_RIGHT (ic), mul ? 8 : 16))
             continue;
 
           newcountertype = mul ? newCharLink () : newIntLink ();
