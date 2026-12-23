@@ -895,14 +895,21 @@ deallocParms (value *val)
 
 /*-----------------------------------------------------------------*/
 /* defaultAutoLocalOClass - select the default space for an         */
-/* automatic object without allocating it.                         */
+/* automatic object without allocating it. The parser asks for the */
+/* function in parse before createFunction() sets reentrant. An    */
+/* inline function's objects are in the space of each caller. The  */
+/* result is NULL when the callers' spaces need different pointers.*/
 /*-----------------------------------------------------------------*/
 memmap *
 defaultAutoLocalOClass (void)
 {
+  memmap *stack = options.useXstack ? xstack : istack;
+
   if (options.stackAuto || reentrant)
-    return options.useXstack ? xstack : istack;
-  return port->mem.default_local_map;
+    return stack;
+  if (funcInParse && FUNC_ISINLINE (funcInParse->type) && PTR_TYPE (stack) != PTR_TYPE (port->mem.default_local_map))
+    return NULL;
+  return funcInParse && IFFUNC_ISREENT (funcInParse->type) ? stack : port->mem.default_local_map;
 }
 
 /*-----------------------------------------------------------------*/

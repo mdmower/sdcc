@@ -371,6 +371,7 @@ extern int currRegBank;         /* register bank being used  SDCCgens.c */
 extern int RegBankUsed[4];      /* JCF: register banks used  SDCCmain.c */
 extern int BitBankUsed;         /* MB: overlayable bit bank  SDCCmain.c */
 extern struct symbol *currFunc; /* current function    SDCCgens.c */
+extern struct symbol *funcInParse; /* function whose body is in parse  SDCC.y */
 extern long cNestLevel;         /* block nest level  SDCCval.c */
 extern int blockNo;             /* maximum sequential block number */
 extern int currBlockno;         /* sequential block number */

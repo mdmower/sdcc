@@ -4648,6 +4648,23 @@ checkCompLitInit (ast *tree, bool init)
   checkCompLitInit (tree->right, init);
 }
 
+/*-----------------------------------------------------------------*/
+/* isAutoObjectInParse - true if tree is an automatic object of    */
+/*   the function in parse, or an element or a member of one       */
+/*-----------------------------------------------------------------*/
+static bool
+isAutoObjectInParse (ast *tree)
+{
+  while (IS_AST_OP (tree))
+    if (tree->opval.op == COMPLIT_EVAL)
+      tree = tree->right;
+    else if (tree->opval.op == '.' || (tree->opval.op == '[' && IS_ARRAY (LTYPE (tree))))
+      tree = tree->left;
+    else
+      return false;
+  return funcInParse && IS_AST_SYM_VALUE (tree) && IS_AUTO (AST_SYMBOL (tree)) && !AST_SYMBOL (tree)->_isparm;
+}
+
 /*--------------------------------------------------------------------*/
 /* decorateType - compute type for this tree, also does type checking.*/
 /* This is done bottom up, since type has to flow upwards.            */
@@ -5218,6 +5235,19 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
         }
       else
         {
+          memmap *oclass = SPEC_OCLS (LETYPE (tree));
+          bool inParse = isAutoObjectInParse (tree->left) &&
+            (SPEC_SCLS (LETYPE (tree)) == S_FIXED || SPEC_SCLS (LETYPE (tree)) == S_AUTO);
+
+          /* The parser decorates the operand of typeof and the initializer of
+             a declaration with auto before allocLocal() gives the function's
+             objects their segments. A segment that an automatic object has
+             there came with a type from typeof. Without one segment for all
+             callers of an inline function, the pointer is the port's
+             unqualified pointer. */
+          if (inParse)
+            oclass = defaultAutoLocalOClass ();
+
           DCL_TYPE_IMPLICITINTRINSIC (p) = SPEC_SCLS_IMPLICITINTRINSIC (LETYPE (tree));
           if (SPEC_SCLS (LETYPE (tree)) == S_CODE)
             DCL_TYPE (p) = CPOINTER;
@@ -5229,9 +5259,9 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
             DCL_TYPE (p) = IPOINTER;
           else if (SPEC_SCLS (LETYPE (tree)) == S_EEPROM)
             DCL_TYPE (p) = EEPPOINTER;
-          else if (SPEC_OCLS (LETYPE (tree)))
+          else if (oclass || inParse)
             {
-              DCL_TYPE (p) = PTR_TYPE (SPEC_OCLS (LETYPE (tree)));
+              DCL_TYPE (p) = PTR_TYPE (oclass);
               DCL_TYPE_IMPLICITINTRINSIC (p) = true;
             }
           else

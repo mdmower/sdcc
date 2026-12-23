@@ -53,6 +53,7 @@ int blockNo   = 0;      /* sequential block number  */
 int currBlockno=0;
 int inCriticalFunction = 0;
 int inCriticalBlock = 0;
+symbol *funcInParse = NULL; /* function whose body is in parse */
 int seqPointNo= 1;      /* sequence point number */
 int ignoreTypedefType=0;
 extern int yylex();
@@ -2735,6 +2736,7 @@ function_definition
                 {
                     if (FUNC_ISCRITICAL ($1->type))
                         inCriticalFunction = 1;
+                    funcInParse = $1;
                     strncpyz (function_name, $1->name, sizeof (function_name) - 3);
                     memset (function_name + sizeof (function_name) - 4, 0x00, 4);
                 }
@@ -2746,6 +2748,7 @@ function_definition
             // discard auxiliary node and keep compound_statement as function_body
             $3 = $3->right;
 
+            funcInParse = NULL;
             $$ = createFunction($1, $3);
             if ($1 && FUNC_ISCRITICAL ($1->type))
                 inCriticalFunction = 0;
@@ -2762,6 +2765,7 @@ function_definition
                         werror (W__SDCC_EXTERNAL_STARTUP_DEF);
                     if (FUNC_ISCRITICAL ($2->type))
                         inCriticalFunction = 1;
+                    funcInParse = $2;
                     // warn for loss of calling convention for inlined functions.
                     if (FUNC_ISINLINE ($2->type) &&
                         ( FUNC_ISZ88DK_CALLEE ($2->type) || FUNC_ISZ88DK_FASTCALL ($2->type) ||
@@ -2779,6 +2783,7 @@ function_definition
             // discard auxiliary node and keep compound_statement as function_body
             $4 = $4->right;
 
+            funcInParse = NULL;
             $$ = createFunction($2, $4);
             if ($2 && FUNC_ISCRITICAL ($2->type))
                 inCriticalFunction = 0;
