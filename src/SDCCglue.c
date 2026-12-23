@@ -444,7 +444,13 @@ initValPointer (ast *expr)
 
       /* if address of indexed array */
       if (IS_ARRAY_OP (expr->left))
-        return valForArray (expr->left);
+        {
+          val = valForArray (expr->left);
+          /* Attach the string literal symbol so callers emit the literal. */
+          if (val && IS_AST_SYM_VALUE (expr->left->left) && AST_SYMBOL (expr->left->left)->isstrlit)
+            val->sym = AST_SYMBOL (expr->left->left);
+          return val;
+        }
 
       /* if address of structure element then
          case 1. a.b ; */
@@ -472,7 +478,11 @@ initValPointer (ast *expr)
       (expr->opval.op == '+' || expr->opval.op == '-') &&
       IS_CAST_OP (expr->left) && IS_ADDRESS_OF_OP (expr->left->right) && IS_AST_LIT_VALUE (expr->right))
     {
-      return valForCastAggr (expr->left->right->left, expr->left->left->opval.lnk, expr->right, expr->opval.op);
+      val = valForCastAggr (expr->left->right->left, expr->left->left->opval.lnk, expr->right, expr->opval.op);
+      /* Attach the string literal symbol so callers emit the literal. */
+      if (val && AST_SYMBOL (expr->left->right->left)->isstrlit)
+        val->sym = AST_SYMBOL (expr->left->right->left);
+      return val;
     }
 
   /* case 4. (array type) */
@@ -482,6 +492,10 @@ initValPointer (ast *expr)
       memmap *oclass = SPEC_OCLS (expr->etype);
 
       val = copyValue (AST_VALUE (expr));
+      /* Reuse the original string literal symbol; a symbol copy from
+         copyValue() would cause emitStaticSeg() to emit the label twice. */
+      if (AST_SYMBOL (expr)->isstrlit)
+        val->sym = AST_SYMBOL (expr);
       val->type = newLink (DECLARATOR);
       if (SPEC_SCLS (expr->etype) == S_CODE)
         {
@@ -2105,6 +2119,20 @@ printIvalPtr (symbol *sym, sym_link *type, initList *ilist, struct dbuf_s *oBuf)
           break;
         }
       return;
+    }
+
+  /* Register string literals for emission, matching printIvalCharPtr(). */
+  if (val->sym && val->sym->isstrlit)
+    {
+      char *p;
+
+      if (!!(p = (char *) malloc (strlen (val->sym->name) + 1)))
+        {
+          strcpy (p, val->sym->name);
+          addSet (&ccpStr, p);
+        }
+      if (!noInit && !isinSet (statsg->syms, val->sym))
+        addSet (&statsg->syms, val->sym);
     }
 
   size = getSize (type);
