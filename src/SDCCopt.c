@@ -2535,6 +2535,41 @@ isInLoopBody (const iCode *ic, const eBBlock *body, const symbol *label)
 }
 
 /*-----------------------------------------------------------------*/
+/* defFitsUnsigned - return true if ic assigns a value known to    */
+/* fit in an unsigned type of width bits.                          */
+/*-----------------------------------------------------------------*/
+static bool
+defFitsUnsigned (const iCode *ic, unsigned int bits)
+{
+  /* Trace copies through single-definition temporaries, up to four steps. */
+  for (int i = 0; i < 4 && ic; i++)
+    {
+      operand *right = IC_RIGHT (ic);
+
+      if (ic->op != CAST && (ic->op != '=' || POINTER_SET (ic)))
+        return false;
+
+      if (IS_OP_LITERAL (right))
+        return operandLitValueUll (right) < (1ull << bits);
+
+      /* Any value from an unsigned integer type no wider than the target width fits. */
+      if (ic->op == CAST)
+        {
+          sym_link *type = operandType (right);
+
+          return IS_INTEGRAL (type) && SPEC_USIGN (type) && bitsForType (type) <= bits;
+        }
+
+      if (!IS_ITEMP (right) || bitVectnBitsOn (OP_DEFS (right)) != 1)
+        return false;
+
+      ic = hTabItemWithKey (iCodehTab, bitVectFirstBit (OP_DEFS (right)));
+    }
+
+  return false;
+}
+
+/*-----------------------------------------------------------------*/
 /* optimizeOpWidth - reduce operation width.                       */
 /* Wide arithmetic operations where the result is cast to narrow   */
 /* type can be optimized by doing the casts on the operands        */
@@ -2693,6 +2728,27 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
              the range of a 16-bit type, the array access would result in undefined behaviour. We can thus replace the loop
              counter by a 16-bit type. If we found a squaring multiplication, we can even use an 8-bit type*/
           if (bitsForType (oldcountertype) <= 16 && !mul)
+            continue;
+
+          /* The array access bounds the counter only during loop iterations. If the
+             initial value does not satisfy the loop condition, the body never runs
+             and any wide value is valid. Require every non-increment definition to
+             fit in the narrower type. */
+          const bitVect *defs;
+          bool fits = true;
+
+          defs = bitVectCopy (OP_DEFS (IC_LEFT (ic)));
+          for (bit = bitVectFirstBit (defs); fits && bitVectnBitsOn (defs); bitVectUnSetBit (defs, bit), bit = bitVectFirstBit (defs))
+            {
+              const iCode *dic = hTabItemWithKey (iCodehTab, bit);
+
+              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))))
+                continue;
+
+              fits = dic && defFitsUnsigned (dic, mul ? 8 : 16);
+            }
+
+          if (!fits)
             continue;
 
           newcountertype = mul ? newCharLink () : newIntLink ();
