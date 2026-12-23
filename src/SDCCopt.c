@@ -2570,6 +2570,22 @@ defFitsUnsigned (const iCode *ic, unsigned int bits)
 }
 
 /*-----------------------------------------------------------------*/
+/* operandFitsUnsigned - return true if op is known to fit in an   */
+/* unsigned type of width bits.                                    */
+/*-----------------------------------------------------------------*/
+static bool
+operandFitsUnsigned (operand *op, unsigned int bits)
+{
+  if (IS_OP_LITERAL (op))
+    return operandLitValueUll (op) < (1ull << bits);
+
+  if (!IS_ITEMP (op) || bitVectnBitsOn (OP_DEFS (op)) != 1)
+    return false;
+
+  return defFitsUnsigned (hTabItemWithKey (iCodehTab, bitVectFirstBit (OP_DEFS (op))), bits);
+}
+
+/*-----------------------------------------------------------------*/
 /* optimizeOpWidth - reduce operation width.                       */
 /* Wide arithmetic operations where the result is cast to narrow   */
 /* type can be optimized by doing the casts on the operands        */
@@ -2736,19 +2752,37 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
              fit in the narrower type. */
           const bitVect *defs;
           bool fits = true;
+          bool incinbody = false;
 
           defs = bitVectCopy (OP_DEFS (IC_LEFT (ic)));
           for (bit = bitVectFirstBit (defs); fits && bitVectnBitsOn (defs); bitVectUnSetBit (defs, bit), bit = bitVectFirstBit (defs))
             {
               const iCode *dic = hTabItemWithKey (iCodehTab, bit);
 
-              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))))
-                continue;
+              /* Only an increment inside the loop body is guarded by the loop
+                 comparison. An increment elsewhere can execute when the counter
+                 already holds the maximum value of the narrower type and wrap. */
+              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))) &&
+                  isInLoopBody (inc, ebbs[i + 1], label) && isInLoopBody (dic, ebbs[i + 1], label))
+                {
+                  incinbody = true;
+                  continue;
+                }
 
               fits = dic && defFitsUnsigned (dic, mul ? 8 : 16);
             }
 
-          if (!fits)
+          if (!fits || !incinbody)
+            continue;
+
+          /* The loop comparison is narrowed as well, so the bound must fit in
+             the target width to preserve the condition. An array access alone
+             does not constrain the bound: a pointer can walk to the end of the
+             address space (bound 65536), an index offset can wrap, or the loop
+             body can modify a variable bound. Once the initial values and bound
+             fit, the counter stays below the bound in the body and the in-body
+             increment reaches at most the bound. */
+          if (!operandFitsUnsigned (IC_RIGHT (ic), mul ? 8 : 16))
             continue;
 
           newcountertype = mul ? newCharLink () : newIntLink ();
