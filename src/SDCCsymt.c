@@ -3057,6 +3057,47 @@ promotesToUnsignedInt (sym_link *type)
 }
 
 /*------------------------------------------------------------------*/
+/* promotesToInt - return true if C promotes type to int            */
+/*------------------------------------------------------------------*/
+static bool
+promotesToInt (sym_link *type)
+{
+  return IS_CHAR (type) || IS_BOOLEAN (type) ||
+         (SPEC_NOUN (type) == V_BITFIELD && SPEC_BLEN (type) < INTSIZE * 8);
+}
+
+/*------------------------------------------------------------------*/
+/* exceedsSignedType - return true if one operand can be negative   */
+/* and one can exceed the signed maximum for width bits, meaning    */
+/* no signed or unsigned type of that width can hold both operands  */
+/*------------------------------------------------------------------*/
+static bool
+exceedsSignedType (sym_link *etype1, sym_link *etype2, unsigned int bits)
+{
+  sym_link *etypes[2] = {etype1, etype2};
+  bool neg = false;             /* either operand can be negative */
+  bool big = false;             /* either operand can exceed signed max */
+
+  for (int i = 0; i < 2; i++)
+    {
+      if (IS_LITERAL (etypes[i]))
+        {
+          double litval = floatFromVal (valFromType (etypes[i]));
+
+          neg |= litval < 0;
+          big |= litval >= (double) (1UL << (bits - 1));
+        }
+      else if (IS_BOOLEAN (etypes[i]))
+        big |= bits <= 1;
+      else if (SPEC_USIGN (etypes[i]))
+        big |= bitsForType (etypes[i]) >= bits;
+      else
+        neg = true;
+    }
+  return neg && big;
+}
+
+/*------------------------------------------------------------------*/
 /* computeMixedBitIntType - common type for a _BitInt and a standard */
 /* integer operand in cases handled here; NULL for the other cases  */
 /*------------------------------------------------------------------*/
@@ -3393,6 +3434,24 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
       break;
     }
 
+  /* Narrow bit-fields promote to int in C, like char. A sub-int result
+     type preserves C semantics only when it can hold all values of both
+     operands. Skip '&' and '|', whose truth value is unaffected by
+     promotion. */
+  if (IS_SPEC (rType) && IS_INTEGRAL (reType) && bitsForType (reType) < INTSIZE * 8 &&
+      resultType != RESULT_TYPE_CHAR &&
+      (SPEC_NOUN (etype1) == V_BITFIELD || SPEC_NOUN (etype2) == V_BITFIELD) &&
+      promotesToInt (etype1) && promotesToInt (etype2) &&
+      op != LEFT_OP && op != RIGHT_OP && op != ROT && op != '&' && op != BITWISEAND && op != '|' &&
+      exceedsSignedType (etype1, etype2, bitsForType (reType)))
+    {
+      /* Use signed char if it covers both operands; otherwise promote to int. */
+      SPEC_NOUN (reType) = exceedsSignedType (etype1, etype2, 8) ? V_INT : V_CHAR;
+      SPEC_SCLS (reType) = 0;
+      SPEC_USIGN (reType) = 0;
+      return rType;
+    }
+
   /* SDCC's sign promotion:
      - if one or both operands are unsigned, the resultant type will be unsigned
      (except char, see below)
@@ -3439,7 +3498,12 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
                              ((SPEC_USIGN (etype1) && IS_CHAR (etype1) || IS_BOOLEAN (etype1))
                               && (SPEC_USIGN (etype2) && IS_CHAR (etype2) || IS_BOOLEAN (etype2) || op == LEFT_OP || op == RIGHT_OP || op == ROT) && IS_CHAR (reType))) ||
                              SPEC_USIGN (etype1) && SPEC_USIGN (etype2) && IS_BITINT (rType) ||  // unsigned _BitInt stays unsigned.
-                             SPEC_USIGN (etype1) && SPEC_USIGN (etype2) && bitsForType (etype1) <= bitsForType (reType) && bitsForType (etype2) < bitsForType (reType)) // keep operations on small unsigned bit-fields unsigned.
+                             /* Keep operations on small unsigned bit-fields unsigned, but make
+                                int-width results signed. Comparisons still use unsigned int:
+                                neither operand is negative, so the result matches and unsigned
+                                is cheaper. */
+                             SPEC_USIGN (etype1) && SPEC_USIGN (etype2) && bitsForType (etype1) <= bitsForType (reType) && bitsForType (etype2) < bitsForType (reType) &&
+                             (bitsForType (reType) < INTSIZE * 8 || op == '<' || op == '>' || op == LE_OP || op == GE_OP || op == EQ_OP || op == NE_OP))
     SPEC_USIGN (reType) = 1;
   else
     SPEC_USIGN (reType) = 0;
