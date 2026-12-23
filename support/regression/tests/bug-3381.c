@@ -18,7 +18,7 @@ struct {
 void test(void)
 {
     int len = ADDR&1;
-    ptr = &foo.a[foo.b];
+    ptr = (__xdata char *)&foo.a[foo.b];
     bar.c++;
     if (foo.b) len -= foo.b;
     foo.b += len;
