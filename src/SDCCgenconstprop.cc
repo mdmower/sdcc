@@ -1249,6 +1249,18 @@ recompute_node (cfg_t &G, unsigned int i, ebbIndex *ebbi, std::pair<std::queue<u
       if (resultsym)
         {
           valinfoUpdate (&resultvalinfo);
+          // A signed result above its type's maximum wraps to a negative value. The loose upper limit allows a range with such values, and that range is not the result's range.
+          // valinfoUpdate () comes first, because it can lower the maximum from the known bits.
+          sym_link *resulttype = operandType (ic->result);
+          if (!resultvalinfo.anything && IS_INTEGRAL (resulttype) && !IS_UNSIGNED (resulttype))
+            {
+              const struct valinfo typevalinfo = getTypeValinfo (resulttype, false);
+              if (!typevalinfo.anything && resultvalinfo.max > typevalinfo.max)
+                {
+                  resultvalinfo.min = typevalinfo.min;
+                  resultvalinfo.max = getTypeValinfo (resulttype, true).max;
+                }
+            }
 #ifdef DEBUG_GCP_ANALYSIS
           std::cout << "resultvalinfo op " << ic->result->key << " anything " << resultvalinfo.anything << " knownbitsmask 0x" << std::hex << resultvalinfo.knownbitsmask << " knownbits 0x" << resultvalinfo.knownbits << std::dec << " min " << resultvalinfo.min << " max " << resultvalinfo.max << " nonnull " << resultvalinfo.nonnull << " maxsize " << resultvalinfo.maxsize << "\n";
 #endif
