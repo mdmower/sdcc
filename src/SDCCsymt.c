@@ -3048,6 +3048,16 @@ computeMixedBitIntType (sym_link *left, sym_link *right)
   if ((IS_CHAR (standard) || IS_BOOL (standard)) && SPEC_BITINTWIDTH (bitInt) < INTSIZE * 8)
     return newIntLink ();
 
+  /* A standard integer type outranks a bit-precise type of the
+     same width. Neither signed type can represent the unsigned range. */
+  if (IS_INT (standard) && bitsForType (standard) == bitsForType (bitInt))
+    {
+      sym_link *type = IS_LONGLONG (standard) ? newLongLongLink () :
+                       IS_LONG (standard) ? newLongLink () : newIntLink ();
+      SPEC_USIGN (type) = SPEC_USIGN (standard) || SPEC_USIGN (bitInt);
+      return type;
+    }
+
   return NULL;
 }
 
