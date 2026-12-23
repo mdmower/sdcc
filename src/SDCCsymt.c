@@ -3237,6 +3237,15 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
   // with all the type qualifiers of the types referenced by both operands;" (ISO C2y draft N3685 §6.5.16p8).
   if (op == ':' && IS_PTR (type1) && IS_PTR (type2))
     {
+      /* Use the known constant bound regardless of operand order. */
+      if (IS_ARRAY (rType->next) && IS_ARRAY (type2->next) &&
+          DCL_ARRAY_LENGTH_TYPE (rType->next) == ARRAY_LENGTH_UNKNOWN &&
+          DCL_ARRAY_LENGTH_TYPE (type2->next) == ARRAY_LENGTH_KNOWN_CONST && DCL_ELEM (type2->next))
+        {
+          DCL_ELEM (rType->next) = DCL_ELEM (type2->next);
+          DCL_ARRAY_LENGTH_TYPE (rType->next) = ARRAY_LENGTH_KNOWN_CONST;
+        }
+
       if (IS_PTR (rType) && IS_SPEC (rType->next))
         {
           SPEC_CONST (rType->next) = isConst (type1->next) || isConst (type2->next);
@@ -3252,6 +3261,16 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
           DCL_PTR_VOLATILE (rType->next) = isVolatile (type1->next) || isVolatile (type2->next);
           DCL_PTR_ATOMIC (rType->next) = isAtomic (type1->next) || isAtomic (type2->next);
           DCL_PTR_OPTIONAL (rType->next) = isOptional (type1->next) || isOptional (type2->next);
+        }
+
+      /* The result is a copy of the second type when that one is the generic
+         pointer of the two. The known bound is then in the first type. */
+      if (IS_ARRAY (rType->next) && IS_ARRAY (type1->next) &&
+          DCL_ARRAY_LENGTH_TYPE (rType->next) == ARRAY_LENGTH_UNKNOWN &&
+          DCL_ARRAY_LENGTH_TYPE (type1->next) == ARRAY_LENGTH_KNOWN_CONST && DCL_ELEM (type1->next))
+        {
+          DCL_ELEM (rType->next) = DCL_ELEM (type1->next);
+          DCL_ARRAY_LENGTH_TYPE (rType->next) = ARRAY_LENGTH_KNOWN_CONST;
         }
     }
 
