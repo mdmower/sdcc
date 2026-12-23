@@ -3556,6 +3556,28 @@ addCast (ast * tree, RESULT_TYPE resultType, bool promote)
 }
 
 /*-----------------------------------------------------------------*/
+/* promoteBitfield - casts a bit-field operand of a unary operator */
+/*                   to int or unsigned int                        */
+/*-----------------------------------------------------------------*/
+static ast *
+promoteBitfield (ast * tree)
+{
+  sym_link *newlink;
+
+  /* addCast() does not promote a bit-field that has the size of int */
+  if (SPEC_NOUN (tree->etype) != V_BITFIELD)
+    return tree;
+
+  newlink = newIntLink ();
+  SPEC_USIGN (newlink) = SPEC_USIGN (tree->etype) && SPEC_BLEN (tree->etype) == INTSIZE * 8;
+  tree = newNode (CAST, newAst_LINK (newlink), tree);
+  tree->decorated = 0;
+  tree->filename = tree->right->filename;
+  tree->lineno = tree->right->lineno;
+  return decorateType (tree, RESULT_TYPE_NONE, true);
+}
+
+/*-----------------------------------------------------------------*/
 /* resultTypePropagate - decides if resultType can be propagated   */
 /*-----------------------------------------------------------------*/
 static RESULT_TYPE
@@ -5804,7 +5826,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
               TETYPE (tree) = TTYPE (tree) = tree->opval.val->type;
               return tree;
             }
-          tree->left = addCast (tree->left, resultTypeProp, true);
+          tree->left = promoteBitfield (addCast (tree->left, resultTypeProp, true));
           TETYPE (tree) = getSpec (TTYPE (tree) = computeType (LTYPE (tree), NULL, resultType, tree->opval.op));
           TRVAL (tree) = LRVAL (tree) = 1;
           return tree;
@@ -5997,7 +6019,7 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
           tree->opval.val = constBoolVal (1, reduceTypeAllowed);
         }
       else
-        tree->left = addCast (tree->left, resultTypeProp, true);
+        tree->left = promoteBitfield (addCast (tree->left, resultTypeProp, true));
       TRVAL (tree) = LRVAL (tree) = 1;
       COPYTYPE (TTYPE (tree), TETYPE (tree), LTYPE (tree));
       return tree;
