@@ -5492,6 +5492,12 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
         }
       TRVAL (tree) = LRVAL (tree) = RRVAL (tree) = 1;
       TETYPE (tree) = getSpec (TTYPE (tree) = computeType (LTYPE (tree), RTYPE (tree), resultType, tree->opval.op));
+      if (!reduceTypeAllowed && IS_INTEGRAL (TETYPE (tree)) && bitsForType (TETYPE (tree)) < INTSIZE * 8 && !IS_BITINT (TETYPE (tree)))
+        {
+          // Promote to int for smaller types
+          SPEC_NOUN (TETYPE (tree)) = V_INT;
+          SPEC_USIGN (TETYPE (tree)) = 0;
+        }
       return tree;
 
       /*------------------------------------------------------------------*/
