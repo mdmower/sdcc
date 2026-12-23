@@ -3050,6 +3050,16 @@ gatherPtrTypeQual (sym_link *to, sym_link *from)
 }
 
 /*------------------------------------------------------------------*/
+/* promotesToUnsignedInt - test whether a full-width unsigned       */
+/* int bit-field needs unsigned int after integer promotion         */
+/*------------------------------------------------------------------*/
+static bool
+promotesToUnsignedInt (sym_link *type)
+{
+  return SPEC_NOUN (type) == V_BITFIELD && SPEC_USIGN (type) && SPEC_BLEN (type) == INTSIZE * 8;
+}
+
+/*------------------------------------------------------------------*/
 /* computeMixedBitIntType - common type for a _BitInt and a standard */
 /* integer operand in cases handled here; NULL for the other cases  */
 /*------------------------------------------------------------------*/
@@ -3340,7 +3350,9 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
           /* this is for the worst case: a multiplication of 4 * 4 bit */
           SPEC_NOUN (reType) = SPEC_BLEN (reType) <= 4 ? V_CHAR : V_INT;
           SPEC_SCLS (reType) = 0;
-          SPEC_USIGN (reType) = 0;
+          /* the right operand of a shift does not change the type */
+          SPEC_USIGN (reType) = promotesToUnsignedInt (etype1) ||
+                                (op != LEFT_OP && op != RIGHT_OP && op != ROT && promotesToUnsignedInt (etype2));
           return rType;
         }
       else if (IS_CHAR (reType))
