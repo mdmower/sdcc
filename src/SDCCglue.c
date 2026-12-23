@@ -1057,6 +1057,12 @@ printIvalType (symbol * sym, sym_link * type, initList * ilist, struct dbuf_s *o
       if (strlit ? IS_INTEGRAL (type) : !!(val = initPointer (ilist, type, 0)))
         {
           int i, size = getSize (type), le = port->little_endian, top = (options.model == MODEL_FLAT24) ? 3 : 2;;
+
+          /* Treat a string-literal address from initPointer() like a direct literal
+             for non-boolean integers to include the tag byte and register the
+             string for emission. */
+          if (val->sym && val->sym->isstrlit && IS_INTEGRAL (type) && !IS_BOOLEAN (type))
+            strlit = true;
           dbuf_tprintf (oBuf, "\t!db ");
           for (i = (le ? 0 : size - 1); le ? (i < size) : (i > -1); i += (le ? 1 : -1))
             {
@@ -2457,6 +2463,9 @@ emitMaps (void)
   namedspacemap *nm;
   int publicsfr = TARGET_IS_MCS51 || TARGET_PDK_LIKE;      /* Ideally, this should be true for all  */
                                                            /* ports but let's be conservative - EEP */
+  struct dbuf_s cabsBuf;
+  set *cabsPublics, *otherPublics, *unused = NULL;
+  symbol *ps;
 
   inInitMode++;
   /* no special considerations for the following
@@ -2492,6 +2501,39 @@ emitMaps (void)
   emitRegularMap (home, true, false);
   emitRegularMap (code, true, false);
 
+  /* Render c_abs into a buffer before emitting statsg so stringToSymbol()
+     adds new string literals to statsg->syms in time. Deferring the buffer
+     and c_abs publics preserves area and .globl order. Setting noInit
+     prevents re-adding earlier literals that flushStatics() may already
+     have emitted, while stringToSymbol() still adds new literals. */
+  wassert (dbuf_init (&cabsBuf, 4096));
+  otherPublics = publics;
+  publics = NULL;
+  strSym = NULL;
+  ++noInit;
+  emitStaticSeg (c_abs, &cabsBuf);
+  --noInit;
+  cabsPublics = publics;
+  publics = otherPublics;
+  /* Drop newly created string-literal symbols not referenced in cabsBuf
+     (such as char-array initializers emitted inline). */
+  for (ps = setFirstItem (statsg->syms); ps; ps = setNextItem (statsg->syms))
+    if (isinSet (strSym, ps))
+      {
+        const char *named = dbuf_c_str (&cabsBuf);
+        size_t len = strlen (ps->name);
+
+        /* Skip prefix matches such as __str_1 inside __str_10. */
+        while ((named = strstr (named, ps->name)) && isdigit ((unsigned char) named[len]))
+          named += len;
+        if (!named)
+          addSet (&unused, ps);
+      }
+  for (ps = setFirstItem (unused); ps; ps = setNextItem (unused))
+    deleteSetItem (&statsg->syms, ps);
+  deleteSet (&unused);
+  deleteSet (&strSym);
+
   if (options.const_seg)
     dbuf_tprintf (&code->oBuf, "\t!area\n", options.const_seg);
   emitStaticSeg (statsg, &code->oBuf);
@@ -2507,7 +2549,10 @@ emitMaps (void)
       emitStaticSeg (initializer, &code->oBuf);
     }
   dbuf_tprintf (&code->oBuf, "\t!area\n", c_abs->sname);
-  emitStaticSeg (c_abs, &code->oBuf);
+  dbuf_append (&code->oBuf, dbuf_get_buf (&cabsBuf), dbuf_get_length (&cabsBuf));
+  dbuf_destroy (&cabsBuf);
+  mergeSets (&cabsPublics, publics);
+  publics = cabsPublics;
   inInitMode--;
 }
 
