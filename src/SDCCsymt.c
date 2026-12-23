@@ -3225,6 +3225,10 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
       SPEC_CONST (reType) = 0;
     }
 
+  /* Arithmetic results do not inherit the operands' qualifiers. */
+  if (IS_ARITHMETIC (rType))
+    removeQualifiers (rType);
+
   // "If both the second and third operands are pointers, the result type is a pointer to a type qualified
   // with all the type qualifiers of the types referenced by both operands;" (ISO C2y draft N3685 §6.5.16p8).
   if (op == ':' && IS_PTR (type1) && IS_PTR (type2))
