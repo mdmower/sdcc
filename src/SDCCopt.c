@@ -2535,6 +2535,41 @@ isInLoopBody (const iCode *ic, const eBBlock *body, const symbol *label)
 }
 
 /*-----------------------------------------------------------------*/
+/* defFitsUnsigned - check if ic assigns a value that is known to  */
+/* be below 2^bits                                                 */
+/*-----------------------------------------------------------------*/
+static bool
+defFitsUnsigned (const iCode *ic, unsigned int bits)
+{
+  /* The loop follows copies through temporaries with one definition. */
+  for (int i = 0; i < 4 && ic; i++)
+    {
+      operand *right = IC_RIGHT (ic);
+
+      if (ic->op != CAST && (ic->op != '=' || POINTER_SET (ic)))
+        return false;
+
+      if (IS_OP_LITERAL (right))
+        return operandLitValueUll (right) < (1ull << bits);
+
+      /* Each value of an unsigned type of at most bits bits is below 2^bits. */
+      if (ic->op == CAST)
+        {
+          sym_link *type = operandType (right);
+
+          return IS_INTEGRAL (type) && SPEC_USIGN (type) && bitsForType (type) <= bits;
+        }
+
+      if (!IS_ITEMP (right) || bitVectnBitsOn (OP_DEFS (right)) != 1)
+        return false;
+
+      ic = hTabItemWithKey (iCodehTab, bitVectFirstBit (OP_DEFS (right)));
+    }
+
+  return false;
+}
+
+/*-----------------------------------------------------------------*/
 /* optimizeOpWidth - reduce operation width.                       */
 /* Wide arithmetic operations where the result is cast to narrow   */
 /* type can be optimized by doing the casts on the operands        */
@@ -2695,6 +2730,27 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
              the range of a 16-bit type, the array access would result in undefined behaviour. We can thus replace the loop
              counter by a 16-bit type. If we found a squaring multiplication, we can even use an 8-bit type*/
           if (bitsForType (oldcountertype) <= 16 && !mul)
+            continue;
+
+          /* The array access limits the counter only in iterations of the loop. When the first value of the counter
+             is not below the bound, the loop does not execute, and the first value can be any value of the wide type.
+             The counter gets the new type only if each definition other than the increment assigns a value that is
+             known to fit the new type. */
+          const bitVect *defs;
+          bool fits = true;
+
+          defs = bitVectCopy (OP_DEFS (IC_LEFT (ic)));
+          for (bit = bitVectFirstBit (defs); fits && bitVectnBitsOn (defs); bitVectUnSetBit (defs, bit), bit = bitVectFirstBit (defs))
+            {
+              const iCode *dic = hTabItemWithKey (iCodehTab, bit);
+
+              if (dic && (dic == inc || dic->op == '=' && !POINTER_SET (dic) && isOperandEqual (IC_RIGHT (dic), IC_RESULT (inc))))
+                continue;
+
+              fits = dic && defFitsUnsigned (dic, mul ? 8 : 16);
+            }
+
+          if (!fits)
             continue;
 
           newcountertype = mul ? newCharLink () : newIntLink ();
