@@ -4724,6 +4724,16 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
               /* copy the type from the value into the ast */
               COPYTYPE (TTYPE (tree), TETYPE (tree), tree->opval.val->type);
 
+              /* Initializers are decorated before compound literal objects
+                 are allocated, so supply the default local segment here for
+                 address-of, subobject address, and array decay. Require
+                 currFunc so parser-time decoration (such as typeof) does not
+                 take this path before currFunc and reentrant are set. */
+              if (AST_SYMBOL (tree)->iscomplit && currFunc && IS_AUTO (AST_SYMBOL (tree)) &&
+                  !SPEC_OCLS (TETYPE (tree)) &&
+                  (SPEC_SCLS (TETYPE (tree)) == S_FIXED || SPEC_SCLS (TETYPE (tree)) == S_AUTO))
+                SPEC_OCLS (TETYPE (tree)) = defaultAutoLocalOClass ();
+
               /* and mark the symbol as referenced */
               tree->opval.val->sym->isref = 1;
             }
