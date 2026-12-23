@@ -213,6 +213,9 @@ copyAstValues (ast *dest, ast *src, bool markInlineStatics)
       dest->values.switchVals.swDefault = src->values.switchVals.swDefault;
       dest->values.switchVals.swNum = src->values.switchVals.swNum;
       dest->values.switchVals.swSuffix = src->values.switchVals.swSuffix;
+      dest->values.switchVals.swClashBits = src->values.switchVals.swClashBits;
+      dest->values.switchVals.swClashFile = src->values.switchVals.swClashFile;
+      dest->values.switchVals.swClashLine = src->values.switchVals.swClashLine;
       break;
 
     case INLINEASM:
@@ -7466,6 +7469,10 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
           werrorfl (tree->filename, tree->lineno, E_SWITCH_NON_INTEGER);
           goto errorTreeReturn;
         }
+      /* no two cases may have a value in common after the */
+      /* conversion to the promoted type of the condition  */
+      if (tree->values.switchVals.swClashBits >= (int) bitsForType (LTYPE (tree)))
+        werrorfl (tree->values.switchVals.swClashFile, tree->values.switchVals.swClashLine, E_DUPLICATE_LABEL, "case");
       LRVAL (tree) = 1;
       TTYPE (tree) = TETYPE (tree) = NULL;
       return tree;
@@ -7832,12 +7839,89 @@ createLabel (symbol * label, ast * stmnt)
 }
 
 /*-----------------------------------------------------------------*/
+/* compareCaseVals - compares the values of two integer constants  */
+/*                   of any types. The result is below 0, 0, or    */
+/*                   above 0 for a first value below, equal to, or */
+/*                   above the second.                             */
+/*-----------------------------------------------------------------*/
+static int
+compareCaseVals (const value * a, const value * b)
+{
+  unsigned long long ua = ullFromVal (a), ub = ullFromVal (b);
+  bool nega = !SPEC_USIGN (a->etype) && (long long) ua < 0;
+  bool negb = !SPEC_USIGN (b->etype) && (long long) ub < 0;
+
+  if (nega != negb)
+    return nega ? -1 : 1;
+  return ua < ub ? -1 : ua > ub;
+}
+
+/*-----------------------------------------------------------------*/
+/* caseLabelName - the name of the label of a case of a switch     */
+/*                 statement, for the caller to free               */
+/*-----------------------------------------------------------------*/
+char *
+caseLabelName (const ast * swStat, const value * caseVal)
+{
+  struct dbuf_s dbuf;
+
+  dbuf_init (&dbuf, 128);
+  dbuf_printf (&dbuf, "_case_%d_", swStat->values.switchVals.swNum);
+  if (SPEC_USIGN (caseVal->etype))
+    dbuf_printf (&dbuf, "%llu", ullFromVal (caseVal));
+  else
+    dbuf_printf (&dbuf, "%lld", (long long) ullFromVal (caseVal));
+  if (swStat->values.switchVals.swSuffix)
+    dbuf_append_str (&dbuf, swStat->values.switchVals.swSuffix);
+  return dbuf_detach_c_str (&dbuf);
+}
+
+/*-----------------------------------------------------------------*/
+/* checkCaseClash - records in swStat that the case with the       */
+/*                  values from low to high, which is at caseVal,  */
+/*                  and another case have a value in common after  */
+/*                  a conversion to a type of 64 bits or of 32     */
+/*                  bits. The conversion keeps the low bits of a   */
+/*                  value. The type of the condition is not known  */
+/*                  yet.                                           */
+/*-----------------------------------------------------------------*/
+static void
+checkCaseClash (ast * swStat, const ast * caseVal, const value * low, const value * high)
+{
+  unsigned long long first = ullFromVal (low), span = ullFromVal (high) - first;
+  const value *val, *end;
+
+  for (val = swStat->values.switchVals.swVals; val; val = end->next)
+    {
+      unsigned long long valFirst = ullFromVal (val), valSpan;
+      int bits;
+
+      end = (val->next && val->next->caseRangeEnd) ? val->next : val;
+      valSpan = ullFromVal (end) - valFirst;
+      if (val == low)
+        continue;
+      if (valFirst - first <= span || first - valFirst <= valSpan)
+        bits = 64;
+      else if (((valFirst - first) & 0xffffffff) <= span || ((first - valFirst) & 0xffffffff) <= valSpan)
+        bits = 32;
+      else
+        continue;
+      if (bits > swStat->values.switchVals.swClashBits)
+        {
+          swStat->values.switchVals.swClashBits = bits;
+          swStat->values.switchVals.swClashFile = caseVal->filename;
+          swStat->values.switchVals.swClashLine = caseVal->lineno;
+        }
+    }
+}
+
+/*-----------------------------------------------------------------*/
 /* createCase - generates the parsetree for a case statement       */
 /*-----------------------------------------------------------------*/
 ast *
 createCase (ast * swStat, ast * caseVal, ast * stmnt)
 {
-  struct dbuf_s dbuf;
+  char *name;
   ast *rexpr;
   value *val;
 
@@ -7871,8 +7955,7 @@ createCase (ast * swStat, ast * caseVal, ast * stmnt)
     {
       /* also order the cases according to value */
       value *pval = NULL;
-      int cVal = (int) ulFromVal (caseVal->opval.val);
-      while (val && (int) ulFromVal (val) < cVal)
+      while (val && compareCaseVals (val, caseVal->opval.val) < 0)
         {
           pval = val;
           val = val->next;
@@ -7885,7 +7968,7 @@ createCase (ast * swStat, ast * caseVal, ast * stmnt)
         }
       /* the same value, or the end of a case */
       /* range that has the current value     */
-      else if ((int) ulFromVal (val) == cVal || val->caseRangeEnd)
+      else if (!compareCaseVals (val, caseVal->opval.val) || val->caseRangeEnd)
         {
           werrorfl (caseVal->filename, caseVal->lineno, E_DUPLICATE_LABEL, "case");
           return NULL;
@@ -7906,15 +7989,46 @@ createCase (ast * swStat, ast * caseVal, ast * stmnt)
 
     }
 
-  /* create the case label   */
-  dbuf_init (&dbuf, 128);
-  dbuf_printf (&dbuf, "_case_%d_%d", swStat->values.switchVals.swNum, (int) ulFromVal (caseVal->opval.val));
+  /* another case can have the value after a conversion */
+  checkCaseClash (swStat, caseVal, caseVal->opval.val, caseVal->opval.val);
 
-  rexpr = createLabel (newSymbol (dbuf_c_str (&dbuf), 0), stmnt);
-  dbuf_destroy (&dbuf);
+  /* create the case label   */
+  name = caseLabelName (swStat, caseVal->opval.val);
+  rexpr = createLabel (newSymbol (name, 0), stmnt);
+  dbuf_free (name);
   rexpr->filename = 0;
   rexpr->lineno = 0;
   return rexpr;
+}
+
+/*----------------------------------------------------------------------*/
+/* caseRangeVal - a constant for a bound of a case range. It has the    */
+/*                value of val, and its type does not depend on the     */
+/*                type of val. The type is signed if long has the       */
+/*                value. A value above that is unsigned long, so that   */
+/*                the comparison with a condition of 32 bits has 32     */
+/*                bits, and else long long or unsigned long long.       */
+/*                With wrap below 0, a value that unsigned long has is  */
+/*                converted to long first, and with wrap above 0, a     */
+/*                value that long has is converted to unsigned long.    */
+/*----------------------------------------------------------------------*/
+static value *
+caseRangeVal (const value * val, int wrap)
+{
+  unsigned long long uval = ullFromVal (val);
+  long long sval = (long long) uval;
+
+  if (SPEC_USIGN (val->etype) && sval < 0)
+    return valCastLiteral (ULONGLONGTYPE, (double) uval, uval);
+  if (wrap < 0 && sval == (TYPE_TARGET_ULONG) sval)
+    sval = (TYPE_TARGET_LONG) sval;
+  else if (wrap > 0 && sval == (TYPE_TARGET_LONG) sval)
+    sval = (TYPE_TARGET_ULONG) sval;
+  if (sval == (TYPE_TARGET_LONG) sval)
+    return valueFromLit ((double) sval);
+  if (sval == (TYPE_TARGET_ULONG) sval)
+    return valCastLiteral (ULONGTYPE, (double) sval, (unsigned long long) sval);
+  return valCastLiteral (LONGLONGTYPE, (double) sval, uval);
 }
 
 /*----------------------------------------------------------------------*/
@@ -7952,9 +8066,23 @@ createCaseRange (ast * swStat, ast * caseValLow, ast * caseValHigh, ast * stmnt)
       return NULL;
     }
 
-  int cValLow = (int) ulFromVal (caseValLow->opval.val);
-  int cValHigh = (int) ulFromVal (caseValHigh->opval.val);
-  if (cValLow > cValHigh)
+  lowVal = caseRangeVal (caseValLow->opval.val, 0);
+  highVal = caseRangeVal (caseValHigh->opval.val, 0);
+  /* A bound from 0x80000000 to 0xffffffff is below 0 after a conversion */
+  /* to a signed type of 32 bits. If the type of the condition has at    */
+  /* most 32 bits, both bounds are converted to unsigned long for an     */
+  /* unsigned type of 32 bits, and to long for another type. For a wider */
+  /* type they keep their values.                                        */
+  if (ullFromVal (lowVal) - 0x80000000ull < 0x80000000ull || ullFromVal (highVal) - 0x80000000ull < 0x80000000ull)
+    {
+      sym_link *ctype = swStat ? typeofOp (copyAst (swStat->left)) : NULL;
+      int bits = IS_INTEGRAL (ctype) ? (int) bitsForType (ctype) : 0;
+      int wrap = bits > 32 ? 0 : (bits == 32 && IS_UNSIGNED (ctype)) ? 1 : -1;
+
+      lowVal = caseRangeVal (lowVal, wrap);
+      highVal = caseRangeVal (highVal, wrap);
+    }
+  if (compareCaseVals (lowVal, highVal) > 0)
     {
       werrorfl (caseValLow->filename, caseValLow->lineno, W_CASE_RANGE_EMPTY);
       return NULL;
@@ -7962,22 +8090,21 @@ createCaseRange (ast * swStat, ast * caseValLow, ast * caseValHigh, ast * stmnt)
 
   /* the range is a case for its first value, which has the */
   /* label, and its last value follows in the switch values */
-  lowVal = valueFromLit (cValLow);
   rexpr = createCase (swStat, newAst_VALUE (lowVal), stmnt);
-  if (!rexpr || cValLow == cValHigh)
+  if (!rexpr || !compareCaseVals (lowVal, highVal))
     return rexpr;
 
   /* no other case may have a value of the range */
-  if (lowVal->next && (int) ulFromVal (lowVal->next) <= cValHigh)
+  if (lowVal->next && compareCaseVals (lowVal->next, highVal) <= 0)
     {
       werrorfl (caseValHigh->filename, caseValHigh->lineno, E_DUPLICATE_LABEL, "case");
       return NULL;
     }
 
-  highVal = valueFromLit (cValHigh);
   highVal->caseRangeEnd = 1;
   highVal->next = lowVal->next;
   lowVal->next = highVal;
+  checkCaseClash (swStat, caseValLow, lowVal, highVal);
 
   return rexpr;
 }
@@ -10096,18 +10223,17 @@ ast_print (ast * tree, FILE * outfile, int indent)
         ast_print (tree->left, outfile, 0);
         for (val = tree->values.switchVals.swVals; val; val = val->next)
           {
-            int caseVal = (int) ulFromVal (val);
+            char *name = caseLabelName (tree, val);
 
             INDENT (indent + 2, outfile);
-            fprintf (outfile, "CASE 0x%x ", caseVal);
+            fprintf (outfile, "CASE 0x%llx ", ullFromVal (val));
             if (val->next && val->next->caseRangeEnd)
               {
                 val = val->next;
-                fprintf (outfile, "... 0x%x ", (int) ulFromVal (val));
+                fprintf (outfile, "... 0x%llx ", ullFromVal (val));
               }
-            fprintf (outfile, "GOTO _case_%d_%d%s\n",
-                     tree->values.switchVals.swNum,
-                     caseVal, tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
+            fprintf (outfile, "GOTO %s\n", name);
+            dbuf_free (name);
           }
         ast_print (tree->right, outfile, indent);
       }

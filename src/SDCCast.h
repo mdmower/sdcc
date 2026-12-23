@@ -92,6 +92,9 @@ typedef struct ast
       int swDefault;            /* default if present       */
       int swNum;                /* switch number            */
       char *swSuffix;
+      int swClashBits;          /* two cases have a value in common after */
+      const char *swClashFile;  /* a conversion to a type of at most this */
+      int swClashLine;          /* many bits, and the second case is here */
     }
     switchVals;
     /* if for then for values */
@@ -227,6 +230,7 @@ ast *createFunction (symbol *, ast *);
 void createExternalDefinition (symbol *);
 ast *createBlock (symbol *, ast *);
 ast *createLabel (symbol *, ast *);
+char *caseLabelName (const ast *, const value *);
 ast *createCase (ast *, ast *, ast *);
 ast *createCaseRange (ast *, ast *, ast *, ast *);
 ast *createDefault (ast *, ast *, ast *);

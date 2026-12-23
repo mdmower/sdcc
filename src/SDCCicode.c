@@ -4318,18 +4318,19 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
   /* and decides later whether it is worth it */
   /* A case range has two values in the list, so that it counts */
   /* as the two comparisons that it takes without a jump table. */
-  min = (long) ullFromVal (vch = caseVals);
+  min = (long long) ullFromVal (vch = caseVals);
 
   while (vch->next)
     {
       cnt++;
       vch = vch->next;
     }
-  max = (long) ullFromVal (vch);
+  max = (long long) ullFromVal (vch);
   maxVal = vch;
 
   // Can't really handle jump tables with huge boundaries.
-  if (min < -(1 << 30) || max > (1 << 30))
+  // A highest value that long long does not have is below 0 here.
+  if (min < -(1 << 30) || max > (1 << 30) || (max < 0 && SPEC_USIGN (maxVal->etype)))
     return 0;
 
   /* Exit if the range is too large to handle with a jump table. */
@@ -4425,7 +4426,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 
   /* Build the list of labels for the jump table. */
   vch = caseVals;
-  long long t = (long) ullFromVal (vch);
+  long long t = (long long) ullFromVal (vch);
   for (long long i = min; i <= max; i++)
     {
       if (vch && t == i)
@@ -4441,12 +4442,12 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
           /* A case range: the same label for its other values. */
           if (vch && vch->caseRangeEnd)
             {
-              for (t = (long) ullFromVal (vch); i < t; i++)
+              for (t = (long long) ullFromVal (vch); i < t; i++)
                 addSet (&labels, caseLabel);
               vch = vch->next;
             }
           if (vch)
-            t = (long) ullFromVal (vch);
+            t = (long long) ullFromVal (vch);
         }
       else
         {
@@ -4543,33 +4544,31 @@ geniCodeSwitch (ast * tree, int lvl)
   value *caseVals = tree->values.switchVals.swVals;
   symbol *trueLabel, *falseLabel;
   struct dbuf_s dbuf;
+  char *name;
   bool noneBelow = false;
 
   /* If the condition is a literal, then just jump to the */
   /* appropriate case label. */
   if (IS_LITERAL (getSpec (operandType (cond))))
     {
-      int switchVal, caseVal, caseValHigh;
+      /* A case has the value of the condition if a conversion to a  */
+      /* type of 64 bits makes them equal, or a conversion to a type */
+      /* of 32 bits if the condition has at most 32 bits.            */
+      unsigned long long mask = bitsForType (operandType (cond)) > 32 ? ~0ull : 0xffffffffull;
+      unsigned long long switchVal = ullFromVal (OP_VALUE (cond));
 
-      switchVal = (int) ulFromVal (OP_VALUE (cond));
       while (caseVals)
         {
-          caseVal = caseValHigh = (int) ulFromVal (caseVals);
+          value *caseVal = caseVals;
+
           /* a case range has the label of its first value */
           if (caseVals->next && caseVals->next->caseRangeEnd)
+            caseVals = caseVals->next;
+          if (((switchVal - ullFromVal (caseVal)) & mask) <= ullFromVal (caseVals) - ullFromVal (caseVal))
             {
-              caseVals = caseVals->next;
-              caseValHigh = (int) ulFromVal (caseVals);
-            }
-          if (caseVal <= switchVal && switchVal <= caseValHigh)
-            {
-              struct dbuf_s dbuf;
-
-              dbuf_init (&dbuf, 128);
-              dbuf_printf (&dbuf, "_case_%d_%d%s", tree->values.switchVals.swNum, caseVal,
-                           tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
-              trueLabel = newiTempLabel (dbuf_c_str (&dbuf));
-              dbuf_destroy (&dbuf);
+              name = caseLabelName (tree, caseVal);
+              trueLabel = newiTempLabel (name);
+              dbuf_free (name);
               geniCodeGoto (trueLabel);
               goto jumpTable;
             }
@@ -4601,11 +4600,9 @@ geniCodeSwitch (ast * tree, int lvl)
   /* for the cases defined do */
   while (caseVals)
     {
-      dbuf_init (&dbuf, 128);
-      dbuf_printf (&dbuf, "_case_%d_%d%s", tree->values.switchVals.swNum, (int) ulFromVal (caseVals),
-                   tree->values.switchVals.swSuffix ? tree->values.switchVals.swSuffix : "");
-      trueLabel = newiTempLabel (dbuf_c_str (&dbuf));
-      dbuf_destroy (&dbuf);
+      name = caseLabelName (tree, caseVals);
+      trueLabel = newiTempLabel (name);
+      dbuf_free (name);
 
       /* The condition cannot be below this case here if the case has */
       /* the lowest value of the type, or if the cases before it have */
@@ -4627,7 +4624,7 @@ geniCodeSwitch (ast * tree, int lvl)
           ADDTOCHAIN (ic);
         }
 
-      if (caseVals->next && (int) ulFromVal (caseVals->next) != (int) ulFromVal (caseVals) + 1)
+      if (caseVals->next && ullFromVal (caseVals->next) != ullFromVal (caseVals) + 1)
         noneBelow = false;
       caseVals = caseVals->next;
     }
