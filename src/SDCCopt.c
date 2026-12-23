@@ -2519,6 +2519,22 @@ discardDeadParamReceives (eBBlock ** ebbs, int count)
 }
 
 /*-----------------------------------------------------------------*/
+/* isInLoopBody - return true if ic precedes the back-edge GOTO to */
+/* label in body.                                                  */
+/*-----------------------------------------------------------------*/
+static bool
+isInLoopBody (const iCode *ic, const eBBlock *body, const symbol *label)
+{
+  const iCode *bic;
+
+  for (bic = body->sch; bic && !(bic->op == GOTO && IC_LABEL (bic) == label); bic = bic->next)
+    if (bic == ic)
+      return true;
+
+  return false;
+}
+
+/*-----------------------------------------------------------------*/
 /* optimizeOpWidth - reduce operation width.                       */
 /* Wide arithmetic operations where the result is cast to narrow   */
 /* type can be optimized by doing the casts on the operands        */
@@ -2621,6 +2637,12 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                   break;
                 }
 
+              /* Only uses inside the loop body can bound the counter on every
+                 iteration. A use before the loop sees only the initial value,
+                 and an access after the loop may never execute. */
+              if (!isInLoopBody (uic, ebbs[i + 1], label))
+                continue;
+
               if (uic && uic->op == '*')
                 {
                   mulotherop = isOperandEqual (IC_LEFT (ic), IC_LEFT (uic)) ? IC_RIGHT (uic) : IC_LEFT (uic);
@@ -2636,11 +2658,15 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                  general is unrelated to the loop counter (the counter may well
                  only be the assigned value). Following the uses of the target
                  address would just loop back to the assignment itself. */
+              /* Stop at variables and multi-definition temporaries as well. Their
+                 uses can lie outside the loop or read a value written by another
+                 definition. */
               for (int i = 0;
                    i < 8 && uic &&
                    (uic->op == CAST && bitsForType (operandType (IC_RESULT (uic))) >= 16 ||
                     uic->op == '=' && !POINTER_SET (uic) || uic->op == '+' || uic->op == LEFT_OP ||
-                    uic->op == '*' && IS_OP_LITERAL (IC_RIGHT (uic)) && operandLitValue (IC_RIGHT (uic)) >= 1);
+                    uic->op == '*' && IS_OP_LITERAL (IC_RIGHT (uic)) && operandLitValue (IC_RIGHT (uic)) >= 1) &&
+                   IS_ITEMP (IC_RESULT (uic)) && bitVectnBitsOn (OP_DEFS (IC_RESULT (uic))) == 1;
                    i++)
                 {
                   prevresult = IC_RESULT (uic);
@@ -2651,7 +2677,8 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                 continue;
 
               // Use as array index?
-              if (uic->op == GET_VALUE_AT_ADDRESS || POINTER_SET(uic) && isOperandEqual (IC_RESULT (uic), prevresult))
+              if ((uic->op == GET_VALUE_AT_ADDRESS || POINTER_SET(uic) && isOperandEqual (IC_RESULT (uic), prevresult)) &&
+                  isInLoopBody (uic, ebbs[i + 1], label))
                 {
                   found = true;
                   if (mul_candidate)
