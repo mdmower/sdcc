@@ -4565,6 +4565,8 @@ geniCodeSwitch (ast * tree, int lvl)
   struct dbuf_s dbuf;
   char *name;
   bool noneBelow = false;
+  sym_link *lowType;
+  long long low;
 
   /* If the condition is a literal, then just jump to the */
   /* appropriate case label. */
@@ -4625,7 +4627,15 @@ geniCodeSwitch (ast * tree, int lvl)
       /* Cases are tested in ascending order, so cond cannot be below */
       /* this case once a case reaches the type's minimum and later   */
       /* cases continue without a gap.                                */
-      if (checkConstantRange (operandType (cond), caseVals->etype, '<', false) == CCR_ALWAYS_FALSE)
+      /* Use a signed type when the value fits in long, matching a    */
+      /* case range's lower bound. Comparing a signed cond with 0u    */
+      /* uses an unsigned '<' that is never true, whereas a following */
+      /* case range compares cond as signed.                          */
+      lowType = caseVals->etype;
+      low = (long long) ullFromVal (caseVals);
+      if (low == (TYPE_TARGET_LONG) low && (low >= 0 || !SPEC_USIGN (lowType)))
+        lowType = valueFromLit ((double) low)->etype;
+      if (checkConstantRange (operandType (cond), lowType, '<', false) == CCR_ALWAYS_FALSE)
         noneBelow = true;
 
       /* Emit bound checks for a case range instead of per-value tests. */
