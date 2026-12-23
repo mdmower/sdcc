@@ -719,6 +719,19 @@ leftRightUseAcc (iCode * ic)
 }
 
 /*-----------------------------------------------------------------*/
+/* leftRightUseCarry - returns true if an operand is in carry      */
+/*-----------------------------------------------------------------*/
+static bool
+leftRightUseCarry (const iCode * ic)
+{
+  if (ic->op == IFX || ic->op == JUMPTABLE)
+    return false;
+
+  return (IS_OP_ACCUSE (IC_LEFT (ic)) && OP_SYMBOL (IC_LEFT (ic))->regType == REG_CND) ||
+    (IS_OP_ACCUSE (IC_RIGHT (ic)) && OP_SYMBOL (IC_RIGHT (ic))->regType == REG_CND);
+}
+
+/*-----------------------------------------------------------------*/
 /* stackoffset - stack offset for symbol                           */
 /*-----------------------------------------------------------------*/
 static int
@@ -744,6 +757,7 @@ static void
 aopPtrForSym (symbol * sym, bool accuse, int offset, asmop * aop, iCode * ic)
 {
   char *base;
+  int symoffset;
   struct dbuf_s tmpBuf;
   dbuf_init (&tmpBuf, 1024);
   if (sym->onStack)
@@ -756,7 +770,8 @@ aopPtrForSym (symbol * sym, bool accuse, int offset, asmop * aop, iCode * ic)
     }
   base = dbuf_detach_c_str (&tmpBuf);
 
-  offset += stackoffset (sym);
+  symoffset = offset;
+  offset = symoffset + stackoffset (sym);
 
   if (abs (offset) >= 248)
     werrorfl (ic->filename, ic->lineno, W_LIT_OVERFLOW);
@@ -779,10 +794,21 @@ aopPtrForSym (symbol * sym, bool accuse, int offset, asmop * aop, iCode * ic)
     {
       if (accuse)
         {
+          // Save PSW around add when an operand is held in carry.
+          bool carryInUse = leftRightUseCarry (ic);
+
+          if (carryInUse)
+            {
+              emitpush ("psw");
+              // Pushing PSW shifts sp-relative offsets.
+              offset = symoffset + stackoffset (sym);
+            }
           emitcode ("xch", "a,%s", aop->aopu.aop_ptr->name);
           emitcode ("mov", "a,%s", base);
           emitcode ("add", "a,#0x%02x", offset & 0xff);
           emitcode ("xch", "a,%s", aop->aopu.aop_ptr->name);
+          if (carryInUse)
+            emitpop ("psw");
         }
       else
         {
@@ -8224,8 +8250,9 @@ genAnd (iCode * ic, iCode * ifx)
                   emitcode ("anl", "c,%s", AOP (left)->aopu.aop_dir);
                 }
             }
-          else if ((AOP_TYPE (right) == AOP_DIR || AOP_TYPE (right) == AOP_SFR) && IS_BOOL (operandType (right)) && AOP_TYPE (left) == AOP_CRY)
+          else if (IS_OP_ACCUSE (left))
             {
+              // Avoid rrc a because left is already in carry.
               MOVA (opGet (right, 0, false, false));
               emitcode ("anl", "c,acc.0");
             }
@@ -8674,11 +8701,23 @@ genOr (iCode * ic, iCode * ifx)
               if ((AOP_TYPE (result) == AOP_CRY) && ifx)
                 {
                   symbol *tlbl = newiTempLabel (NULL);
-                  emitcode ("jb", "%s,!tlabel", AOP (left)->aopu.aop_dir, labelKey2num (tlbl->key));
+                  if (IS_OP_ACCUSE (left))
+                    emitcode ("jc", "!tlabel", labelKey2num (tlbl->key));
+                  else
+                    emitcode ("jb", "%s,!tlabel", AOP (left)->aopu.aop_dir, labelKey2num (tlbl->key));
                   toBoolean (right);
                   emitcode ("jnz", "!tlabel", labelKey2num (tlbl->key));
                   jmpTrueOrFalse (ifx, tlbl, left, right, result, ic->next);
                   goto release;
+                }
+              else if (IS_OP_ACCUSE (left))
+                {
+                  // Avoid toCarry() because left is already in carry.
+                  symbol *tlbl = newiTempLabel (NULL);
+                  toBoolean (right);
+                  emitcode ("jz", "!tlabel", labelKey2num (tlbl->key));
+                  emitcode ("setb", "c");
+                  emitLabel (tlbl);
                 }
               else
                 {
@@ -9087,13 +9126,20 @@ genXor (iCode * ic, iCode * ifx)
                 {
                   toCarry (right);
                 }
+              emitcode ("jnb", "%s,!tlabel", AOP (left)->aopu.aop_dir, labelKey2num (tlbl->key));
+            }
+          else if (IS_OP_ACCUSE (left))
+            {
+              // Avoid toCarry() because left is already in carry.
+              toBoolean (right);
+              emitcode ("jz", "!tlabel", labelKey2num (tlbl->key));
             }
           else
             {
               // c = bit ^ val
               toCarry (right);
+              emitcode ("jnb", "%s,!tlabel", AOP (left)->aopu.aop_dir, labelKey2num (tlbl->key));
             }
-          emitcode ("jnb", "%s,!tlabel", AOP (left)->aopu.aop_dir, labelKey2num (tlbl->key));
           emitcode ("cpl", "c");
           emitLabel (tlbl);
         }
