@@ -26,6 +26,7 @@
 #include "dbuf_string.h"
 
 #include "SDCCsymt.h"
+#include "SDCCbtree.h"
 
 value *aggregateToPointer (value * val);
 void printTypeChainRaw (sym_link * start, FILE * of);
@@ -1728,8 +1729,16 @@ addSymChain (symbol **symHead)
             }
         }
 
+      csym = findSymWithLevel (SymbolTab, sym);
+      /* leaveBlockScope() leaves enumeration constants in scope. Those whose block
+         does not contain this declaration's block are from blocks that have ended,
+         and they do not conflict with this declaration. */
+      if (csym && csym->level && csym->etype && SPEC_ENUM (csym->etype) && IS_LITERAL (csym->etype) &&
+        btree_lowest_common_ancestor (csym->block, sym->block) != csym->block)
+        csym = NULL;
+
       /* if already exists in the symbol table on the same level, ignoring sublevels */
-      if ((csym = findSymWithLevel (SymbolTab, sym)) && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
+      if (csym && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
         {
           /* if not formal parameter and not in file scope
              then show symbol redefined error
