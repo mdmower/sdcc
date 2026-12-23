@@ -2808,8 +2808,14 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
                   continue;
                 }
 
-              // Need to insert cast.
-              prependCast (uic, IC_LEFT (ic), oldcountertype, ebbs[i + 1]);
+              // Need to insert cast. When uic starts an eBBlock, prependCast() updates the passed block's sch.
+              eBBlock *uebb = ebbs[i + 1];
+
+              for (int j = 0; j < count; j++)
+                if (ebbs[j]->sch == uic)
+                  uebb = ebbs[j];
+
+              prependCast (uic, IC_LEFT (ic), oldcountertype, uebb);
             }
 
           // Insert cast for comparison.
