@@ -9126,6 +9126,16 @@ createFunctionDecl (symbol *name)
       args = args->next;
     }
 
+  /* The enumeration constants that the parameter list declares have the scope of */
+  /* the function body. They move from the block of the parameters to the block */
+  /* of the body, which is the next block that the parser creates. */
+  for (args = FUNC_ARGS (type); args; args = args->next)
+    if (args->sym)
+      {
+        moveEnumConstants (args->sym->block, blockNo + 1);
+        break;
+      }
+
   return name;
 }
 

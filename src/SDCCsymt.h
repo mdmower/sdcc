@@ -815,6 +815,7 @@ void removeOptionalQualifier (sym_link *type);
 value *aggregateToPointer (value *);
 void convertArrayToPointerType (sym_link *);
 void leaveBlockScope (int block);
+void moveEnumConstants (int from, int to);
 void mergeKRDeclListIntoFuncDecl (symbol *funcDecl, symbol *kr_decls);
 symbol *prepareDeclarationSymbol (attribute *attr, sym_link *declSpecs, symbol *initDeclList);
 symbol *beginDeclaratorScope (sym_link *declSpecs, symbol *initDeclList);
