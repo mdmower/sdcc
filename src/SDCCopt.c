@@ -2687,6 +2687,7 @@ optimizeOpWidth (eBBlock ** ebbs, int count)
               if (uic->op == '=' && !POINTER_SET (uic))
                 {
                   uic->op = CAST;
+                  IC_LEFT (uic) = operandFromLink (operandType (IC_RESULT (uic)));
                   continue;
                 }
 
