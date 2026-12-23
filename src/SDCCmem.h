@@ -117,6 +117,7 @@ void initMem (void);
 bool defaultOClass (struct symbol *);
 bool clearedAtStartup (struct symbol *);
 void allocGlobal (struct symbol *);
+memmap *defaultAutoLocalOClass (void);
 void allocLocal (struct symbol *);
 void allocParms (struct value *, struct sym_link *ftype);
 void deallocParms (struct value *);
