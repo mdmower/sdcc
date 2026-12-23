@@ -26,7 +26,6 @@
 #include "dbuf_string.h"
 
 #include "SDCCsymt.h"
-#include "SDCCbtree.h"
 
 value *aggregateToPointer (value * val);
 void printTypeChainRaw (sym_link * start, FILE * of);
@@ -1729,16 +1728,8 @@ addSymChain (symbol **symHead)
             }
         }
 
-      csym = findSymWithLevel (SymbolTab, sym);
-      /* leaveBlockScope() leaves enumeration constants in scope. Those whose block
-         does not contain this declaration's block are from blocks that have ended,
-         and they do not conflict with this declaration. */
-      if (csym && csym->level && csym->etype && SPEC_ENUM (csym->etype) && IS_LITERAL (csym->etype) &&
-        btree_lowest_common_ancestor (csym->block, sym->block) != csym->block)
-        csym = NULL;
-
       /* if already exists in the symbol table on the same level, ignoring sublevels */
-      if (csym && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
+      if ((csym = findSymWithLevel (SymbolTab, sym)) && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
         {
           /* if not formal parameter and not in file scope
              then show symbol redefined error
@@ -2849,17 +2840,10 @@ leaveBlockScope (int block)
             {
               symbol *sym = (symbol *)chain->sym;
 
-              /* Temporary fix for bug #3289 - leave enums in scope. */
-              /* This is also buggy but compatible with 4.1.0 and    */
-              /* earlier behavior and less likely to trigger errors. */
-              /* It applies to enumeration constants only. BLOCK     */
-              /* nodes do not list them, so resolveSymbols() cannot  */
-              /* mark them as in scope again. Objects and typedef    */
-              /* names of an enumerated type are marked out of scope */
-              /* like the symbols of other types.                    */
-              if (sym->etype && SPEC_ENUM(sym->etype) && IS_LITERAL(sym->etype))
-                continue;
-              /* Everything else, mark as out of scope. */
+              /* resolveSymbols() marks the symbols that BLOCK nodes */
+              /* list as in scope again. BLOCK nodes do not list     */
+              /* enumeration constants, and the parser replaces      */
+              /* their uses by their values.                         */
               sym->isinscope = 0;
             }
         }
