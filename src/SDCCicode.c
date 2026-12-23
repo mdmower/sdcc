@@ -3276,13 +3276,19 @@ geniCodeDerefPtr (operand *op, int lvl)
 /* geniCodeUnaryMinus - does a unary minus of the operand          */
 /*-----------------------------------------------------------------*/
 operand *
-geniCodeUnaryMinus (operand * op)
+geniCodeUnaryMinus (operand * op, sym_link * resType)
 {
   iCode *ic;
   sym_link *optype = operandType (op);
 
   if (IS_LITERAL (optype))
     return operandFromLit (-floatFromVal (OP_VALUE (op)));
+
+  /* An operand stays V_BITFIELD when geniCodeCastChecked() omits a cast to
+     an integer type of the same size and signedness. Use resType so the
+     negated result is not restricted to the bit-field's range. */
+  if (IS_SPEC (optype) && SPEC_NOUN (optype) == V_BITFIELD)
+    optype = resType;
 
   ic = newiCode (UNARYMINUS, op, NULL);
   IC_RESULT (ic) = newiTempOperand (optype, 0);
@@ -5054,7 +5060,7 @@ ast2iCode (ast * tree, int lvl)
         return geniCodeSubtract (geniCodeRValue (left, false),
                                  geniCodeRValue (right, false), getResultTypeFromType (tree->ftype));
       else
-        return geniCodeUnaryMinus (geniCodeRValue (left, false));
+        return geniCodeUnaryMinus (geniCodeRValue (left, false), tree->ftype);
 
     case '+':
       if (right)
@@ -5098,7 +5104,10 @@ ast2iCode (ast * tree, int lvl)
 #endif
 
     case '~':
-      return geniCodeBitwise (geniCodeRValue (left, false), operandFromValue (valCastLiteral (operandType (left), ~0ull, ~0ull), false), '^', tree->ftype);
+      /* Build the XOR mask from tree->ftype rather than operandType (left):
+         geniCodeCastChecked() omits casts to an integer type of the same size
+         and signedness, leaving left typed as a bit-field. */
+      return geniCodeBitwise (geniCodeRValue (left, false), operandFromValue (valCastLiteral (tree->ftype, ~0ull, ~0ull), false), '^', tree->ftype);
 
     case '!':
       {
