@@ -3031,6 +3031,27 @@ gatherPtrTypeQual (sym_link *to, sym_link *from)
 }
 
 /*------------------------------------------------------------------*/
+/* computeMixedBitIntType - common type for a _BitInt and a standard */
+/* integer operand in cases handled here; NULL for the other cases  */
+/*------------------------------------------------------------------*/
+static sym_link *
+computeMixedBitIntType (sym_link *left, sym_link *right)
+{
+  sym_link *bitInt = IS_BITINT (left) ? left : right;
+  sym_link *standard = bitInt == left ? right : left;
+
+  if (!IS_BITINT (bitInt))
+    return NULL;
+
+  /* A char or _Bool promotes to int, which also represents every
+     value of a narrower bit-precise integer type. */
+  if ((IS_CHAR (standard) || IS_BOOL (standard)) && SPEC_BITINTWIDTH (bitInt) < INTSIZE * 8)
+    return newIntLink ();
+
+  return NULL;
+}
+
+/*------------------------------------------------------------------*/
 /* computeType - computes the resultant type from two types         */
 /*------------------------------------------------------------------*/
 sym_link *
@@ -3121,6 +3142,11 @@ computeType (sym_link * type1, sym_link * type2, RESULT_TYPE resultType, int op)
     rType = copyLinkChain (type1);
   else if (IS_PTR (type2) || IS_ARRAY (type2))
     rType = copyLinkChain (type2);
+
+  /* Shifts and pointer operations were handled above. For arithmetic
+     binary operands, try the common type before the legacy width rules. */
+  else if (type2 && (rType = computeMixedBitIntType (type1, type2)))
+    return rType;
 
   /* if one of them is a float then result is a float */
   /* here we assume that the types passed are okay */
