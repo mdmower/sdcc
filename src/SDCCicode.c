@@ -4298,7 +4298,8 @@ int
 geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 {
   long long min, max, cnt = 1;
-  value *vch, *maxVal;
+  value *vch, *maxVal, *minLit;
+  CCR_RESULT belowMin, aboveMax;
   iCode *ic;
   symbol *falseLabel, *caseLabel;
   set *labels = NULL;
@@ -4336,6 +4337,25 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
 
   /* Exit if the range is too large to handle with a jump table. */
   if (1 + max - min > port->jumptableCost.maxCount)
+    return 0;
+
+  /* Skip the jump table if comparing against min uses an unsigned type;
+     per-case comparisons convert negative case values to that type. */
+  minLit = valueFromLit (min);
+  if (min < 0 && SPEC_USIGN (computeType (cetype, minLit->etype, RESULT_TYPE_NONE, '<')))
+    return 0;
+
+  /* Skip the jump table if no value of cetype lies in [min, max];
+     per-case comparisons avoid truncating bounds and emit warnings. */
+  belowMin = checkConstantRange (cetype, minLit->etype, '<', false);
+  aboveMax = checkConstantRange (cetype, valueFromLit (max)->etype, '>', false);
+  if (belowMin == CCR_ALWAYS_TRUE || aboveMax == CCR_ALWAYS_TRUE)
+    return 0;
+
+  /* Bound checks cast min and max to cetype via valCastLiteral(), which
+     does not preserve negative values for signed bit-field types. */
+  if (IS_BITFIELD (cetype) && !SPEC_USIGN (cetype) &&
+      ((min < 0 && belowMin != CCR_ALWAYS_FALSE) || (max < 0 && aboveMax != CCR_ALWAYS_FALSE)))
     return 0;
 
   switch (getSize (operandType (cond)))
@@ -4465,8 +4485,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
     /* no need to check the lower bound if
        the condition is always >= min or
        the condition is unsigned & minimum value is zero */
-    if ((checkConstantRange (cetype, caseVals->etype, '<', false) != CCR_ALWAYS_FALSE) &&
-        (!(min == 0 && IS_UNSIGNED (cetype))))
+    if (belowMin != CCR_ALWAYS_FALSE && (!(min == 0 && IS_UNSIGNED (cetype))))
       {
         lit = operandFromValue (valCastLiteral (cetype, min, min), false);
         boundary = geniCodeLogic (cond, lit, '<', NULL);
@@ -4475,7 +4494,7 @@ geniCodeJumpTable (operand * cond, value * caseVals, ast * tree)
       }
 
     /* now for upper bounds */
-    if (checkConstantRange (cetype, maxVal->etype, '>', false) != CCR_ALWAYS_FALSE)
+    if (aboveMax != CCR_ALWAYS_FALSE)
       {
         lit = operandFromValue (valCastLiteral (cetype, max, max), false);
         boundary = geniCodeLogic (cond, lit, '>', NULL);
