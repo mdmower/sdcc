@@ -70,6 +70,7 @@ STACK_DCL(blockNum,int,MAX_NEST_LEVEL*3)
 
 value *cenum = NULL;        /* current enumeration  type chain*/
 bool uselessDecl = true;
+static symbol *initDeclarator; /* declarator of the current initializer */
 
 static void checkTagKind (symbol *tag, int kind);
 
@@ -181,7 +182,21 @@ static void checkTagKind (symbol *tag, int kind);
    /* C23 A.2.1 Expressions */
 
 primary_expression
-   : identifier      { $$ = newAst_VALUE (symbolVal ($1)); }
+   : identifier
+        {
+          symbol *csym = findSymWithLevel (SymbolTab, $1);
+
+          /* Substitute non-file-scope enumeration constants here while they are
+             in scope; resolveSymbols() runs after parsing the function body,
+             when those constants are already out of scope. Skip the active
+             declarator's own name during its initializer, where that name
+             refers to the new object not yet entered into SymbolTab. */
+          if (csym && csym->level && csym->etype && SPEC_ENUM (csym->etype) && IS_LITERAL (csym->etype) &&
+              !(initDeclarator && !strcmp (initDeclarator->name, $1->name)))
+            $$ = newAst_VALUE (valFromType (csym->type));
+          else
+            $$ = newAst_VALUE (symbolVal ($1));
+        }
    | CONSTANT        { $$ = newAst_VALUE ($1); }
    | string_literal_val
    | '(' expression ')'    { $$ = $2; }
@@ -611,7 +626,13 @@ init_declarator_list
 
 init_declarator
    : declarator                  { $1->ival = NULL; }
-   | declarator '=' initializer  { $1->ival = $3; seqPointNo++; }
+   | declarator initializer_start initializer  { $1->ival = $3; seqPointNo++; initDeclarator = NULL; }
+   ;
+
+/* Every rule using initializer_start must place the declarator immediately
+   before it so $<sym>0 resolves to that declarator. */
+initializer_start
+   : '='                         { initDeclarator = $<sym>0; }
    ;
 
 attribute_declaration
@@ -619,11 +640,12 @@ attribute_declaration
    ;
 
 simple_declaration
-   : /*attribute_specifier_sequence_opt*/ declaration_specifiers declarator '=' initializer
+   : /*attribute_specifier_sequence_opt*/ declaration_specifiers declarator initializer_start initializer
       {
          // imitate "init_declarator"
          $2->ival = $4;
          seqPointNo++;
+         initDeclarator = NULL;
 
          /* add the specifier list to the id */
          symbol *sym1 = prepareDeclarationSymbol (NULL, $1, $2);

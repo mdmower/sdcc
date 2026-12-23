@@ -26,7 +26,6 @@
 #include "dbuf_string.h"
 
 #include "SDCCsymt.h"
-#include "SDCCbtree.h"
 
 value *aggregateToPointer (value * val);
 void printTypeChainRaw (sym_link * start, FILE * of);
@@ -1728,15 +1727,8 @@ addSymChain (symbol **symHead)
             }
         }
 
-      csym = findSymWithLevel (SymbolTab, sym);
-      /* Enumeration constants keep isinscope set after leaveBlockScope(), so
-         skip any block-scope constant whose block does not enclose sym->block. */
-      if (csym && csym->level && csym->etype && SPEC_ENUM (csym->etype) && IS_LITERAL (csym->etype) &&
-        btree_lowest_common_ancestor (csym->block, sym->block) != csym->block)
-        csym = NULL;
-
       /* if already exists in the symbol table on the same level, ignoring sublevels */
-      if (csym && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
+      if ((csym = findSymWithLevel (SymbolTab, sym)) && csym->level / LEVEL_UNIT == sym->level / LEVEL_UNIT)
         {
           /* Reject redefinitions at block scope, except for parameters and
              redeclarations with linkage that have no initializer; otherwise
@@ -2845,16 +2837,10 @@ leaveBlockScope (int block)
             {
               symbol *sym = (symbol *)chain->sym;
 
-              /* Temporary fix for bug #3289 - leave enums in scope. */
-              /* This is also buggy but compatible with 4.1.0 and    */
-              /* earlier behavior and less likely to trigger errors. */
-              /* Only enumeration constants need this workaround:    */
-              /* BLOCK nodes do not list them, so resolveSymbols()   */
-              /* cannot mark them back in scope. Enum objects and    */
-              /* typedef names fall through to clear isinscope.      */
-              if (sym->etype && SPEC_ENUM(sym->etype) && IS_LITERAL(sym->etype))
-                continue;
-              /* Everything else, mark as out of scope. */
+              /* resolveSymbols() restores isinscope for symbols listed */
+              /* in BLOCK nodes. BLOCK nodes do not list enumeration    */
+              /* constants, so clearing isinscope here relies on the    */
+              /* parser substituting literal values for their uses.     */
               sym->isinscope = 0;
             }
         }
