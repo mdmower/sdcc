@@ -4992,9 +4992,18 @@ ast2iCode (ast * tree, int lvl)
           operand *result = geniCodeAddressOf (left);
 
           /* operandFromSymbol has already converted an array to a pointer
-             to its first element. Unary & instead points to the array. */
+             to its first element. Unary & instead points to the array, as
+             in the AST type. Keep the pointer kind from geniCodeAddressOf(),
+             because decorateType() can run before the operand has a segment
+             (for example, a variable of an inline function called by a
+             declaration's initializer). */
           if (IS_ARRAY (tree->left->ftype))
-            setOperandType (result, tree->ftype);
+            {
+              sym_link *ptype = copyLinkChain (tree->ftype);
+
+              DCL_TYPE (ptype) = DCL_TYPE (operandType (result));
+              setOperandType (result, ptype);
+            }
           return result;
         }
 
