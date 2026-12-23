@@ -3228,6 +3228,12 @@ valMod (value * lval, value * rval, bool reduceType)
   /* create a new value */
   val = newValue ();
   val->type = val->etype = computeType (lval->etype, rval->etype, RESULT_TYPE_INT, '%');
+  // If type reduction is not allowed, make sure we get integer promotion for smaller types
+  if (!reduceType && IS_INTEGRAL (val->etype) && bitsForType (val->etype) < INTSIZE * 8 && !IS_BITINT (val->etype))
+    {
+      SPEC_NOUN (val->etype) = V_INT;
+      SPEC_USIGN (val->etype) = 0;
+    }
   SPEC_SCLS (val->etype) = S_LITERAL;   /* will remain literal */
 
   if (valDivisionOverflow (val, lval, rval))
