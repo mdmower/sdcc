@@ -2861,6 +2861,32 @@ leaveBlockScope (int block)
     }
 }
 
+/*------------------------------------------------------------------*/
+/* moveEnumConstants - reassign enum constants in SymbolTab from    */
+/*                     one block to another and mark them in scope  */
+/*------------------------------------------------------------------*/
+void
+moveEnumConstants (int from, int to)
+{
+  int i;
+  bucket *chain;
+
+  /* go thru the entire  table  */
+  for (i = 0; i < HASHTAB_SIZE; i++)
+    {
+      for (chain = SymbolTab[i]; chain; chain = chain->next)
+        {
+          symbol *sym = (symbol *)chain->sym;
+
+          if (chain->block == from && sym->etype && SPEC_ENUM (sym->etype) && IS_LITERAL (sym->etype))
+            {
+              chain->block = sym->block = to;
+              sym->isinscope = 1;
+            }
+        }
+    }
+}
+
 symbol *
 getAddrspace (sym_link *type)
 {

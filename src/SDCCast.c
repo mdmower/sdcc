@@ -9114,6 +9114,15 @@ createFunctionDecl (symbol *name)
       args = args->next;
     }
 
+  /* Parameter-list enumeration constants have function-body scope. */
+  /* Move them to blockNo + 1, the body block the parser creates next. */
+  for (args = FUNC_ARGS (type); args; args = args->next)
+    if (args->sym)
+      {
+        moveEnumConstants (args->sym->block, blockNo + 1);
+        break;
+      }
+
   return name;
 }
 
