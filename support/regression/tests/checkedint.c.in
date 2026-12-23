@@ -49,10 +49,10 @@ testCkd (void)
 	ASSERT ((sub_func (l, r) != (signed long long)l - r) == ckd_sub (&result, l, r));
 	l = 1;
 	r = 2;
-	ASSERT ((mul_func (l, r) != (signed long long)l * r) == ckd_add (&result, l, r));
+	ASSERT ((mul_func (l, r) != (signed long long)l * r) == ckd_mul (&result, l, r));
 	l = 100;
 	r = 200;
-	ASSERT ((mul_func (l, r) != (signed long long)l * r) == ckd_add (&result, l, r));
+	ASSERT ((mul_func (l, r) != (signed long long)l * r) == ckd_mul (&result, l, r));
 #endif
 #endif
 #endif

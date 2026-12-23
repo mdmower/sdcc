@@ -76,6 +76,16 @@ inline _Bool __ckd_mul_uint __CKD_DEFAULT_IMPL(unsigned int, *)
 inline _Bool __ckd_mul_long __CKD_DEFAULT_IMPL(long, *)
 inline _Bool __ckd_mul_ulong __CKD_DEFAULT_IMPL(unsigned long, *)
 
+// These helpers handle two unsigned long operands. For signed result types,
+// any negative *r converts to an unsigned long long larger than any product
+// of two unsigned long values, so *r != result still detects overflow.
+inline _Bool __ckd_mul_scharull __CKD_ULL_IMPL(signed char, *)
+inline _Bool __ckd_mul_ucharull __CKD_ULL_IMPL(unsigned char, *)
+inline _Bool __ckd_mul_shortull __CKD_ULL_IMPL(short, *)
+inline _Bool __ckd_mul_ushortull __CKD_ULL_IMPL(unsigned short, *)
+inline _Bool __ckd_mul_intull __CKD_ULL_IMPL(int, *)
+inline _Bool __ckd_mul_uintull __CKD_ULL_IMPL(unsigned int, *)
+inline _Bool __ckd_mul_longull __CKD_ULL_IMPL(long, *)
 inline _Bool __ckd_mul_ulongull __CKD_ULL_IMPL(unsigned long, *)
 
 #if 0 // Elegant C, but inefficient asm - SDCC can't inline the calls!
@@ -154,6 +164,17 @@ inline _Bool __ckd_mul_ulongull __CKD_ULL_IMPL(unsigned long, *)
     unsigned long * : __ckd_mul_ulong((unsigned long *)(r), (a), (b)))
 #endif
 
+#define __ckd_mul_ull(r, a, b) \
+  _Generic ((r), \
+    signed char * : __ckd_mul_scharull((signed char *)(r), (a), (b)), \
+    unsigned char * : __ckd_mul_ucharull((unsigned char *)(r), (a), (b)), \
+    short * : __ckd_mul_shortull((short *)(r), (a), (b)), \
+    unsigned short * : __ckd_mul_ushortull((unsigned short *)(r), (a), (b)), \
+    int * : __ckd_mul_intull((int *)(r), (a), (b)), \
+    unsigned int * : __ckd_mul_uintull((unsigned int *)(r), (a), (b)), \
+    long * : __ckd_mul_longull((long *)(r), (a), (b)), \
+    unsigned long * : __ckd_mul_ulongull((unsigned long *)(r), (a), (b)))
+
 
 extern _Bool __ckd_add_unimplemented (void *, unsigned long long, unsigned long long);
 
@@ -202,7 +223,7 @@ extern _Bool __ckd_mul_unimplemented (void *, unsigned long long, unsigned long 
     _Generic ((b), \
     signed long long: __ckd_mul_unimplemented(r, a, b), \
     unsigned long long: __ckd_mul_unimplemented(r, a, b), \
-    unsigned long: __ckd_mul_ulongull(r, a, b), \
+    unsigned long: __ckd_mul_ull(r, a, b), \
     default: __ckd_mul_default(r, a, b)), \
   default: \
     _Generic ((b), \
