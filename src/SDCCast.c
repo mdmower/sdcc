@@ -6869,6 +6869,33 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
 
       tree->right = decorateType (tree->right, resultTypeProp, reduceTypeAllowed);
 
+      /* Fold to one arm when the condition has no side effects and either both
+         arms match or both are constants with the same truth value in a boolean
+         context. Require reduceTypeAllowed so unevaluated type queries (sizeof,
+         _Generic, typeof) keep the conditional expression's type. */
+      if (reduceTypeAllowed && !hasSEFcalls (tree->left))
+        {
+          ast *heir = NULL;
+
+          if (isAstEqual (tree->right->left, tree->right->right))
+            heir = tree->right->left;
+          else if (IS_AST_LIT_VALUE (tree->right->left) && IS_AST_LIT_VALUE (tree->right->right) &&
+                   ((resultType == RESULT_TYPE_IFX) || (resultType == RESULT_TYPE_BOOL)) &&
+                   (AST_FLOAT_VALUE (tree->right->left) != 0) == (AST_FLOAT_VALUE (tree->right->right) != 0))
+            heir = tree->right->right;
+
+          if (heir)
+            {
+              if (IS_PTR (RTYPE (tree)) && isWarningEnabled (W_NULL_TO_NONOPTIONAL))
+                {
+                  TTYPE (tree) = RTYPE (tree);
+                  TETYPE (tree) = getSpec (TTYPE (tree));
+                  heir->nullToNonoptionalSource = copyAst (tree);
+                }
+              return heir;
+            }
+        }
+
       if (IS_AST_LIT_VALUE (tree->right->left) && IS_AST_LIT_VALUE (tree->right->right) &&
           ((resultType == RESULT_TYPE_IFX) || (resultType == RESULT_TYPE_BOOL)))
         {
@@ -6889,26 +6916,10 @@ decorateType (ast *tree, RESULT_TYPE resultType, bool reduceTypeAllowed)
               tree->right = NULL;
               return decorateType (tree, resultTypeProp, reduceTypeAllowed);
             }
-          else
-            {
-              /* they have the same boolean value, make them equal */
-              tree->right->left = tree->right->right;
-            }
         }
 
-      /* if they are equal then replace the tree */
-      if (isAstEqual (tree->right->left, tree->right->right))
-        {
-          ast *heir = tree->right->left;
-          if (IS_PTR (RTYPE (tree)) && isWarningEnabled (W_NULL_TO_NONOPTIONAL))
-            {
-              TTYPE (tree) = RTYPE (tree);
-              TETYPE (tree) = getSpec (TTYPE (tree));
-              heir->nullToNonoptionalSource = copyAst (tree);
-            }
-          return heir;
-        }
-
+      /* Equal arms do not make it safe to discard the condition or the
+         conversions that determine the type of the expression. */
       TTYPE (tree) = RTYPE (tree);
       TETYPE (tree) = getSpec (TTYPE (tree));
       return tree;
